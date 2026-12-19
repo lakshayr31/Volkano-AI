@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<title>Who should we interview next? · D2C research V1</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --panel: #ffffff;
+    --ink: #1a1a1a;
+    --ink-soft: #555;
+    --rule: #e5e3dd;
+    --accent: #c25e1a;
+    --accent-soft: #fde9d7;
+    --highlight: #fff3a8;
+    --highlight-active: #ffd54a;
+    --code-bg: #f3f0e8;
+    --shadow: 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; font-size: 15px; line-height: 1.55; }
+  body { min-height: 100vh; transition: padding-right 0.15s ease; }
+  body.sidebar-open { padding-right: 360px; }
+  main {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 80px 56px 120px 96px; /* extra left padding for gutter */
+  }
+  /* Sidebar overlays the right edge as a fixed panel — never shifts content. */
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 0 0 12px; letter-spacing: -0.005em; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  p { margin: 0 0 12px; }
+  p.lead { font-size: 16px; }
+  p.lead strong { font-weight: 600; }
+  p.summary { color: var(--ink-soft); margin-bottom: 24px; }
+  hr { border: none; border-top: 1px solid var(--rule); margin: 40px 0; }
+  section { scroll-margin-top: 60px; }
+  nav.toc { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 20px 24px; margin-bottom: 40px; }
+  nav.toc h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 8px; }
+  nav.toc ol { margin: 0; padding-left: 20px; }
+  nav.toc li { margin: 4px 0; }
+  nav.toc a { color: var(--ink); text-decoration: none; }
+  nav.toc a:hover { color: var(--accent); }
+  details { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; margin: 12px 0; }
+  details[open] { padding-bottom: 16px; }
+  details > summary { cursor: pointer; font-weight: 500; color: var(--ink-soft); user-select: none; }
+  details > summary:hover { color: var(--accent); }
+  details > *:not(summary) { margin-top: 12px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.92em; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; }
+  pre code { background: transparent; padding: 0; display: block; }
+  pre .code-line { display: block; min-height: 1.55em; padding-left: 2px; border-radius: 2px; }
+  pre .code-line:hover { background: rgba(0,0,0,0.04); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-weight: 600; color: var(--ink-soft); font-size: 13px; }
+  blockquote { margin: 12px 0; padding: 8px 16px; border-left: 3px solid var(--rule); color: var(--ink-soft); }
+
+  /* Header bar */
+  header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(250,250,247,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
+  header.bar button { font-family: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
+  header.bar button:hover { border-color: var(--accent); color: var(--accent); }
+  header.bar button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  header.bar button.primary:hover { background: #a44d12; color: white; }
+
+  /* Per-block gutter button */
+  .commentable { position: relative; }
+  .commentable > .add-line-comment {
+    position: absolute;
+    left: -34px;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.12s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: inherit;
+    z-index: 10;
+  }
+  .commentable:hover > .add-line-comment { opacity: 1; }
+  .commentable > .add-line-comment:hover { background: var(--accent); color: white; border-color: var(--accent); }
+  /* Once a line has a block comment, hide the + so the badge has the gutter slot to itself. */
+  .commentable.has-block-comment > .add-line-comment { display: none; }
+  /* Smaller offset for code lines (they live inside pre's padding) */
+  pre .commentable > .add-line-comment { left: -28px; width: 18px; height: 18px; font-size: 12px; top: 0; }
+  li.commentable > .add-line-comment { left: -50px; }
+
+  /* Comment highlight (selection comments) */
+  .commented { background: var(--highlight); cursor: pointer; padding: 1px 2px; border-radius: 2px; position: relative; }
+  .commented:hover, .commented.active { background: var(--highlight-active); }
+  .commented .marker { position: absolute; top: -10px; right: -8px; background: var(--accent); color: white; font-size: 10px; line-height: 14px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-weight: 600; }
+
+  /* Block-comment indicator (small left-edge stripe + badge) */
+  .has-block-comment { box-shadow: inset 3px 0 0 var(--accent); padding-left: 6px; }
+  .has-block-comment .block-badge { position: absolute; left: -34px; top: 0; width: 22px; height: 22px; background: var(--accent); color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
+  li.commentable.has-block-comment .block-badge { left: -50px; }
+  pre .commentable.has-block-comment .block-badge { left: -28px; width: 18px; height: 18px; font-size: 10px; }
+
+  /* Selection toolbar */
+  #selection-toolbar { position: absolute; background: var(--ink); color: white; padding: 4px 6px; border-radius: 4px; box-shadow: var(--shadow); display: none; z-index: 200; }
+  #selection-toolbar button { background: transparent; color: white; border: none; font-family: inherit; font-size: 13px; cursor: pointer; padding: 2px 8px; }
+  #selection-toolbar button:hover { color: var(--highlight); }
+
+  /* Compose popup */
+  #compose { position: absolute; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; box-shadow: var(--shadow); width: 340px; display: none; z-index: 250; }
+  #compose textarea { width: 100%; min-height: 70px; font-family: inherit; font-size: 14px; padding: 8px; border: 1px solid var(--rule); border-radius: 4px; resize: vertical; }
+  #compose .quote { font-size: 12px; color: var(--ink-soft); margin-bottom: 8px; max-height: 56px; overflow: hidden; line-height: 1.3; }
+  #compose .actions { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+  #compose button { font-family: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; }
+  #compose button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+
+  /* Sidebar */
+  aside.sidebar { position: fixed; top: 44px; right: 0; bottom: 0; width: 360px; background: var(--panel); border-left: 1px solid var(--rule); overflow-y: auto; padding: 20px; display: none; }
+  body.sidebar-open aside.sidebar { display: block; }
+  aside.sidebar h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 16px; margin-top: 0; }
+  .comment-item { background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; margin-bottom: 12px; cursor: pointer; }
+  .comment-item:hover { border-color: var(--accent); }
+  .comment-item .meta { font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .comment-item .quote { font-size: 12px; color: var(--ink-soft); background: var(--highlight); padding: 4px 6px; border-radius: 3px; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .comment-item.block-comment .quote { background: var(--accent-soft); }
+  .comment-item .body { font-size: 13px; white-space: pre-wrap; }
+  .comment-item .row { display: flex; gap: 6px; margin-top: 8px; }
+  .comment-item button { font-family: inherit; font-size: 11px; padding: 2px 8px; border: 1px solid var(--rule); background: transparent; border-radius: 3px; cursor: pointer; color: var(--ink-soft); }
+  .comment-item button:hover { color: var(--accent); border-color: var(--accent); }
+  .empty { color: var(--ink-soft); font-size: 13px; }
+</style>
+  <style media="screen">
+    .step-note {padding:9px 14px;margin:0 0 6px;background:#fff;border:1px solid #cbdcd4}
+    .step-note[open] {padding:14px 18px;margin:6px 0 18px}
+    .step-note > summary {font-size:14px;cursor:pointer;font-weight:600;color:#165b4c;line-height:1.45}
+    .step-note > summary:hover {color:#92491a}
+    .step-note[open] > summary {color:#92491a}
+    .step-note p,.step-note blockquote,.step-note td {font-size:14px;line-height:1.5}
+    .step-note table {table-layout:auto}
+    [id^="step-"]:target details {border:2px solid #287461;background:#f1f6f3}
+    .step-note blockquote.entry {border:none;background:none;margin:12px 0;color:inherit;padding:0}
+    .step-note[open] > blockquote.entry:last-child {border-left:3px solid #4e9080;padding:8px 12px;background:#f1f6f3;margin:12px 0 0}
+    .step-note th,.step-note td {vertical-align:top;padding:7px 9px}
+    .step-note[open] > p:last-child {border-left:3px solid #4e9080;padding:8px 12px;background:#f1f6f3;margin:12px 0 0}
+    .step-note .add-line-comment {left:-31px}
+    .step-note td p {margin:0}
+    .agent-table tr:not(.agent-detail) td {border-bottom:0}
+    .agent-table tr.agent-detail > td {padding:1px 0 6px}
+    .step-note .role {text-transform:uppercase;font-weight:700;font-size:11px;color:#825134;letter-spacing:1px}
+    @media(max-width:720px) {
+      main {padding:62px 15px 50px 38px}
+      .agent-table td {overflow-wrap:anywhere}
+      .step-note[open] {padding:9px}
+      .step-note th,.step-note td {padding:4px;font-size:12px}
+      .agent-table .step-note th,.agent-table .step-note td {font-size:12px}
+      #rethink > div,#review > div {display:flex!important;flex-direction:column}
+      #rethink > div > span,#review > div > span {transform:rotate(90deg)}
+      #review > div > p {width:100%}
+    }
+  </style>
+  <style media="print">
+    @page { size: A4 portrait; margin: 14mm 15mm; }
+    body, body.sidebar-open { padding:0 !important;background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact }
+    main {margin:0;padding:0;max-width:none}
+    header.bar,aside.sidebar,.add-line-comment,#selection-toolbar,#compose,.page-separator,.agent-detail,.screen-only {display:none!important}
+    .second-sheet {break-before:page;page-break-before:always}
+    .agent-table tr,section {break-inside:avoid}
+    main p:not(.lead) {font-size:13px!important}
+    .agent-table, .agent-table p:not(.lead) {font-size:12.25px!important}
+    .agent-table td {padding-block:4px!important}
+    main hr {margin-block:10px!important}
+  </style>
+<style>@media(max-width:700px){main{padding:22px 16px}table{display:block;overflow:auto}}</style>
+</head>
+<body>
+<main>
+  <!-- CONTENT START -->
+  <h1 style="color:#153c36;margin-bottom:5px;line-height:1.12"><span style="display:block;font-size:11px;letter-spacing:1.75px;color:#97501d;margin-bottom:9px">INDIA &nbsp; / &nbsp; D2C RESEARCH &nbsp; / &nbsp; V1 HACKATHON BRIEF &nbsp; / &nbsp; 01 OF 02</span>Who should we interview next?</h1>
+  <p class="summary" style="margin:6px 0 14px;color:#354b45;line-height:1.4">An AI researcher turns a founder’s question into a study. It adapts the interview to each person, then uses evidence from one group to decide who to interview next. <a href="#jobs" style="color:#176451;font-weight:600">Open the 10 agent steps on page 2 ↓</a></p>
+  <nav class="toc" aria-label="Five-minute demo timeline" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;background:#153c36;color:white;padding:11px 16px;margin-bottom:18px;border:0;font-size:13px">
+    <a href="#brief" style="color:white"><b style="color:#ffca92">0:00</b> &nbsp;Brief</a><span aria-hidden="true">→</span>
+    <a href="#interview" style="color:white"><b style="color:#ffca92">1:00</b> &nbsp;Interview</a><span aria-hidden="true">→</span>
+    <a href="#rethink" style="color:white"><b style="color:#ffca92">2:00</b> &nbsp;Change the sample</a><span aria-hidden="true">→</span>
+    <a href="#answer" style="color:white"><b style="color:#ffca92">4:00–5:00</b> &nbsp;Answer</a>
+  </nav>
+  <section id="brief">
+    <h2 style="font-size:17px;margin-bottom:4px;color:#153c36">01 &nbsp; Clarify the founder’s question</h2>
+    <p class="lead" style="margin-bottom:5px;line-height:1.35"><strong>“Why don’t office workers in Bengaluru eat protein bars more often?”</strong></p>
+    <p style="font-size:14px;line-height:1.4;margin:0">The founder suspects price. The brief agent asks, “Are we studying how often people eat bars or how often they pay for them?” A person who eats one at work every day may never buy one. The founder chooses consumption.</p>
+    <p style="font-size:14px;line-height:1.4;margin:6px 0 0"><strong>Study design</strong> · Start with ten fictional participants, split between frequent and occasional eaters. Reserve two more batches of ten for follow-up. Test price, taste and convenience. Separately, show a Crustdata search by city and job. Ask about recent consumption in the screener.</p>
+  </section>
+  <hr style="margin:14px 0">
+  <section id="interview">
+    <h2 style="font-size:17px;margin-bottom:4px;color:#153c36">02 &nbsp; Let a judge try the adaptive form</h2>
+    <p class="lead" style="line-height:1.35;text-align:center;margin:7px 0 0"><strong>“Where did you get your last protein bar?”</strong></p>
+    <div aria-hidden="true" style="height:10px;width:1px;background:#60978a;margin:auto"></div>
+    <div aria-hidden="true" style="width:53%;height:11px;margin:auto;border:solid #60978a;border-width:1.5px 1.5px 0;border-radius:6px 6px 0 0"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6%;font-size:14px;line-height:1.4;text-align:center">
+      <p style="background:#e5f1eb;border-radius:7px;margin:0;padding:8px;color:#153c36"><strong>“I bought it on Blinkit.”</strong><br>What else did you consider buying?</p>
+      <p style="background:#e5f1eb;border-radius:7px;margin:0;padding:8px;color:#153c36"><strong>“It was free at work.”</strong><br>What do you eat on days you work from home?</p>
+    </div>
+    <p style="font-size:14px;line-height:1.4;margin:9px 0 0">Let the judge answer live. “Free at work” fills in the source and ₹0 paid by the eater. Who funded it stays unknown until confirmed. Ask everyone, “How many protein bars did you eat in the last seven days?”</p>
+  </section>
+  <hr style="margin:14px 0">
+  <section id="rethink">
+    <h2 style="font-size:17px;margin-bottom:4px;color:#153c36">03 &nbsp; Show the AI change who it interviews</h2>
+    <p class="lead" style="font-size:15px;line-height:1.4;margin-bottom:7px"><strong>The research director challenges the first explanation. Can price explain how often people eat something they get for free?</strong></p>
+    <div style="display:grid;grid-template-columns:1fr 24px 1fr 24px 1fr;align-items:stretch;gap:5px;font-size:13.5px;line-height:1.35">
+      <p style="margin:0;padding:8px 0;border-top:3px solid #ce7736"><strong style="color:#95501c">First group</strong><br>A fictional worker says, “They’re expensive. I still eat one every office day because they’re in the pantry.”</p>
+      <span aria-hidden="true" style="align-self:center;font-size:21px;color:#ab5a21">→</span>
+      <p style="margin:0;padding:8px 0;border-top:3px solid #ce7736"><strong style="color:#95501c">Missing comparison</strong><br>Price might limit purchases while pantry access shapes consumption. The first group can’t separate these effects.</p>
+      <span aria-hidden="true" style="align-self:center;font-size:21px;color:#156453">→</span>
+      <p style="margin:0;padding:8px 0;border-top:3px solid #287461"><strong style="color:#155d50">Next group</strong><br>Search new employers. Screen for five with free bars and five without. Compare weekly use at similar office attendance.</p>
+    </div>
+    <p style="margin:2px 0 0;font-size:14px;line-height:1.4"><strong>Live evidence board</strong> · Update usable responses, group coverage and counts for and against each explanation. Open any count to read the answers behind it.</p>
+  </section>
+  <hr style="margin:14px 0">
+  <section id="answer">
+    <h2 style="font-size:17px;margin-bottom:4px;color:#153c36">04 &nbsp; Give the founder a qualified answer</h2>
+    <p class="lead" style="font-size:15px;line-height:1.4;margin:0 0 6px"><strong>Example from the simulation</strong> · “Free bars at work may explain why some people eat them regularly. We can’t yet separate price from convenience. Ask what they chose last time the office ran out.”</p>
+    <p style="font-size:13.5px;line-height:1.38;color:#704421;background:#faecde;border-radius:6px;padding:8px 11px;margin:0"><strong>Evidence rule</strong> · Keep live answers separate from fictional interviews. Show counts and sample limits. The demo cannot establish statistical significance or population trends.</p>
+    <p style="font-size:13px;line-height:1.4;color:#53605c;margin:12px 0 0"><strong>V1 scope</strong> · Local Codex agents, Crustdata search, adaptive form, live board and a short report. Voice and Telegram come in V2. Client steering comes in V3.</p>
+  </section>
+  <nav class="screen-only" aria-label="Jump to step" style="margin:14px 0 0;font-size:13.5px;color:#165b4c"><b>Go straight to</b> &nbsp; <a style="color:inherit" href="#step-4">Finding people</a> &nbsp; · &nbsp; <a style="color:inherit" href="#step-5">Adaptive form</a> &nbsp; · &nbsp; <a style="color:inherit" href="#step-7">Statistics</a> &nbsp; · &nbsp; <a style="color:inherit" href="#step-9">Cohort decisions</a></nav>
+  <hr class="page-separator" style="margin:34px 0 30px;border-top:4px solid #153c36">
+  <div class="second-sheet">
+    <section id="jobs">
+      <h2 style="color:#153c36;font-size:25px;line-height:1.17;margin:0 0 7px"><span style="display:block;color:#97501d;font-size:11px;letter-spacing:1.7px;margin-bottom:9px">D2C RESEARCH &nbsp; / &nbsp; V1 TEAM GUIDE &nbsp; / &nbsp; 02 OF 02</span>How the agents run a study, step by step</h2>
+      <p class="lead" style="font-size:14px;line-height:1.38;margin:0 0 12px"><strong>Read down the table to follow one study.</strong> Steps 1–4 design and recruit. Steps 5–8 repeat for each interview. Step 9 can send the study back for another group. Step 10 answers the founder.<span class="screen-only" style="display:block;background:#e5f1eb;color:#165b4c;padding:8px 12px;margin-top:9px">Open any numbered step below for the inputs, decision rules, worked example and handoff.</span></p>
+      <table class="agent-table" style="table-layout:fixed;margin:0;font-size:13.2px;line-height:1.31" aria-label="Agency responsibilities, AI agents and handoffs">
+        <colgroup><col style="width:24%"><col style="width:22%"><col style="width:54%"></colgroup>
+        <thead><tr style="background:#153c36">
+          <th style="color:white;padding:7px 6px">Agency job</th><th style="color:white;padding:7px 8px">AI role</th><th style="color:white;padding:7px 9px">Decision and handoff</th>
+        </tr></thead>
+        <tbody>
+        <tr><td style="padding:6px 6px 6px 0"><p style="margin:0"><b style="color:#153c36"><span style="color:#9c5524">01 </span>Engagement manager</b></p></td><td style="padding:6px 8px;color:#96501c">Brief agent</td><td style="padding:6px 0 6px 9px"><p style="margin:0">Separate consumption from repeat orders. Save what the founder knows, what they suspect and the precise question.</p></td></tr>
+        <tr class="agent-detail"><td colspan="3">
+          <div id="step-1" style="scroll-margin-top:60px">
+            <details class="step-note">
+              <summary>01 · Turn the founder’s prompt into a testable question</summary>
+              <h3 class="role">Brief agent · Engagement manager</h3>
+              <blockquote class="entry"><strong>Founder</strong> — “We sell protein bars in India. Office workers try them but don’t seem to eat them regularly. Is the price too high?”</blockquote>
+              <blockquote class="entry"><strong>Agent</strong> — “What have you actually observed? Is it fewer repeat orders on your site, or have people told you they eat fewer bars?”</blockquote>
+              <blockquote class="entry">That distinction changes recruitment. A missing website reorder calls for finding first-time buyers and checking their next purchase across channels. A consumption question calls for finding eaters, including people who never paid for a bar.</blockquote>
+              <blockquote class="entry"><strong>Ask only for missing constraints.</strong> Confirm brand versus category, eligible geography, recent use, language, sample budget, deadline and any group the founder specifically needs to understand. Record the founder’s price theory as an assumption. If they have not chosen a sample, propose one and explain it.</blockquote>
+              <blockquote class="entry"><strong>Handoff → study designer.</strong> For the demo, study category consumption among adult Bengaluru office workers who ate a protein bar in the last 30 days. Measure bars eaten in the last seven days. Use up to three batches of ten simulated interviews. A live volunteer demonstrates the form separately.</blockquote>
+            </details>
+          </div>
+        </td></tr>
+        <tr><td style="padding:6px 6px 6px 0"><p style="margin:0"><b style="color:#153c36"><span style="color:#9c5524">02 </span>Methodologist</b></p></td><td style="padding:6px 8px;color:#96501c">Study design agent</td><td style="padding:6px 0 6px 9px"><p style="margin:0">Define seven-day consumption, competing explanations and a fixed question set. Specify what would weaken each theory.</p></td></tr>
+        <tr class="agent-detail"><td colspan="3">
+          <div id="step-2" style="scroll-margin-top:60px">
+            <details class="step-note">
+              <summary>02 · Specify what would support or weaken each explanation</summary>
+              <h3 class="role">Study design agent · Research methodologist</h3>
+              <blockquote class="entry"><strong>Input</strong> · The brief defines consumption as the outcome. The designer writes the neutral questions before seeing anyone’s answers. Ask “Walk me through the last time you wanted a snack” before suggesting a reason.</blockquote>
+              <table><thead><tr><th>Possible explanation</th><th>What to ask</th><th>What would weaken it?</th></tr></thead><tbody>
+              <tr><td>Price</td><td>What did you choose instead? What did you pay?</td><td>The person repeatedly pays as much for a competing bar.</td></tr>
+              <tr><td>Taste</td><td>What happened to the last bar you opened?</td><td>They finish it and seek out the same flavour again.</td></tr>
+              <tr><td>Convenience</td><td>Where were you? What was available at that moment?</td><td>They regularly skip a bar already within reach.</td></tr>
+              </tbody></table>
+              <blockquote class="entry"><strong>Fixed questions</strong> · Ask everyone how many bars they ate in the past seven days, how many days they worked in the office, where their last bar came from and who paid. Ask about a recent occasion when they chose something else. Let people answer “I don’t remember.”</blockquote>
+              <blockquote class="entry"><strong>Handoff → cohort and interview agents.</strong> Save the common questions as guide version 1. Mark follow-ups as optional. If public reviews are available, use them as leads for new questions and keep them separate from interview evidence. A live review search is optional for V1.</blockquote>
+            </details>
+          </div>
+        </td></tr>
+        <tr><td style="padding:6px 6px 6px 0"><p style="margin:0"><b style="color:#153c36"><span style="color:#9c5524">03 </span>Consumer strategist</b></p></td><td style="padding:6px 8px;color:#96501c">Cohort agent</td><td style="padding:6px 0 6px 9px"><p style="margin:0">For the first ten, seek five who ate 0–1 bars last week and five who ate 2+. Reserve the remaining slots.</p></td></tr>
+        <tr class="agent-detail"><td colspan="3">
+          <div id="step-3" style="scroll-margin-top:60px">
+            <details class="step-note">
+              <summary>03 · Decide who belongs in the first ten interviews</summary>
+              <h3 class="role">Cohort agent · Consumer insights strategist</h3>
+              <blockquote class="entry"><strong>Input</strong> · The outcome, eligibility rules and interview budget. The agent asks which comparison would help explain low frequency. Speaking only to enthusiasts would conceal what stops occasional eaters.</blockquote>
+              <blockquote class="entry"><strong>Proposed demo quotas</strong> · In the first ten simulations, aim for five recent users who ate zero or one bar last week and five who ate two or more. These are working definitions for this example. People with no use in 30 days fall outside this question. A zero last week is an eligible answer.</blockquote>
+              <blockquote class="entry">Look across employers and roles so the first group does not describe a single office. Track office attendance separately. Do not assume a consultant travels, an engineer gets free snacks or a remote worker never goes to the office.</blockquote>
+              <blockquote class="entry"><strong>Handoff → sourcing.</strong> Supply the city, roles to search, occupancy of each group, remaining places and fields to verify. Hold the next twenty slots open so the first group can change the next search. Balanced quotas support comparison and cannot estimate the citywide share of frequent users.</blockquote>
+            </details>
+          </div>
+        </td></tr>
+        <tr><td style="padding:6px 6px 6px 0"><p style="margin:0"><b style="color:#153c36"><span style="color:#9c5524">04 </span>Fieldwork manager</b></p></td><td style="padding:6px 8px;color:#96501c">Sourcing agent</td><td style="padding:6px 0 6px 9px"><p style="margin:0">Search by city and role. Confirm recent use separately. A profile stays pending until the person qualifies.</p></td></tr>
+        <tr class="agent-detail"><td colspan="3">
+          <div id="step-4" style="scroll-margin-top:60px">
+            <details class="step-note">
+              <summary>04 · Translate the sample into Crustdata searches and screening</summary>
+              <h3 class="role">Sourcing agent · Fieldwork manager</h3>
+              <blockquote class="entry"><strong>Example search request</strong> — “Find professionals in Bengaluru working in engineering, consulting or operations across different employers.” Show how that request became a location filter, a set of current titles and an employer mix.</blockquote>
+              <table><thead><tr><th>Known from a profile</th><th>Still needs a direct answer</th></tr></thead><tbody>
+              <tr><td>Listed city, current title and employer. Flag missing fields and remove duplicates.</td><td>Adult eligibility, office attendance, recent use, frequency, pantry access, who paid and willingness to participate.</td></tr></tbody></table>
+              <blockquote class="entry"><strong>Screen in order.</strong> Ask permission and confirm eligibility. Ask when they last ate a bar, then how many they ate last week. If the group is open, assign the person to it. If full, waitlist them. If the answer is missing, keep the person pending. If the search returns too few profiles, broaden titles or employers and preserve the agreed city.</blockquote>
+              <blockquote class="entry"><strong>Handoff → interview.</strong> The discovery list shows “profile match”, “needs screening”, “qualified” or a reason for exclusion. V1 does not message people found by Crustdata. A judge can volunteer through the form. The fictional panel uses its own IDs and never answers on behalf of real profiles. If the API is unavailable, label a saved search as a replay or show the query awaiting results.</blockquote>
+            </details>
+          </div>
+        </td></tr>
+        <tr><td style="padding:6px 6px 6px 0"><p style="margin:0"><b style="color:#153c36"><span style="color:#9c5524">05 </span>Moderator</b></p></td><td style="padding:6px 8px;color:#96501c">Interview agent</td><td style="padding:6px 0 6px 9px"><p style="margin:0">Record the answer, fill confirmed fields and ask about the most useful gap. Preserve the quote and guide version.</p></td></tr>
+        <tr class="agent-detail"><td colspan="3">
+          <div id="step-5" style="scroll-margin-top:60px">
+            <details class="step-note">
+              <summary>05 · Run an adaptive form and fill fields from each reply</summary>
+              <h3 class="role">Interview agent · Moderator</h3>
+              <blockquote class="entry"><strong>Input</strong> · The guide, confirmed screening answers and interview history. The interviewer sees no hidden persona notes. On each turn, save the answer verbatim, extract only stated facts, choose one useful unresolved detail and ask a neutral follow-up.</blockquote>
+              <blockquote class="entry"><strong>Example reply</strong> — “I took one from the office pantry on Tuesday. It was free.”</blockquote>
+              <table><thead><tr><th>Form field</th><th>What the agent records</th></tr></thead><tbody>
+              <tr><td>Where and when</td><td>Office pantry, Tuesday.</td></tr>
+              <tr><td>Cost to participant</td><td>₹0 for that occasion.</td></tr>
+              <tr><td>Who funded it?</td><td>Unknown. It could have been an employer benefit or a brand sample.</td></tr>
+              <tr><td>Reason for choosing it</td><td>Unknown. Free availability alone does not establish motivation.</td></tr>
+              </tbody></table>
+              <blockquote class="entry"><strong>Next probe</strong> — “Tell me about the last time you wanted a snack and there wasn’t a bar in the pantry.” If they bought one on Blinkit, ask what they compared it with. If they say they have never run out, record that and move on.</blockquote>
+              <blockquote class="entry"><strong>Handoff → quality review.</strong> Stop when the common questions have answers or explicit skips and the most relevant ambiguity has been explored, or when time runs out. Save question version, answer, extracted facts and source reference together. Mark unfinished interviews clearly.</blockquote>
+            </details>
+          </div>
+        </td></tr>
+        <tr><td style="padding:6px 6px 6px 0"><p style="margin:0"><b style="color:#153c36"><span style="color:#9c5524">06 </span>Quality reviewer</b></p></td><td style="padding:6px 8px;color:#96501c">Quality agent</td><td style="padding:6px 0 6px 9px"><p style="margin:0">Check for duplicates or conflicting dates. Ask for clarification, then flag any field that remains uncertain.</p></td></tr>
+        <tr class="agent-detail"><td colspan="3">
+          <div id="step-6" style="scroll-margin-top:60px">
+            <details class="step-note">
+              <summary>06 · Check contradictions before a response enters the counts</summary>
+              <h3 class="role">Quality agent · Fieldwork quality reviewer</h3>
+              <blockquote class="entry"><strong>Input</strong> · One interview, its screener and provenance. Check for duplicate sessions, missing eligibility, inconsistent recall periods and answers that contradict one another. A short or unpopular answer can still be valid.</blockquote>
+              <blockquote class="entry"><strong>Example</strong> · The screener says zero bars last week. The interview mentions taking a bar on Tuesday. Ask “Did you eat that one yourself? Which Tuesday was that?” Taking a bar home for someone else would explain both answers.</blockquote>
+              <blockquote class="entry"><strong>Decision</strong> · Keep the original and corrected answers together. Recalculate the quota if frequency changes. If unresolved, mark that field uncertain and omit it from the frequency comparison. Keep usable answers to other questions. Count a duplicate session only once.</blockquote>
+              <blockquote class="entry"><strong>Handoff → analysts.</strong> Send accepted fields, missing values, unresolved conflicts and exclusion reasons. A simulation can never become a human response by passing these checks.</blockquote>
+            </details>
+          </div>
+        </td></tr>
+        <tr><td style="padding:6px 6px 6px 0"><p style="margin:0"><b style="color:#153c36"><span style="color:#9c5524">07 </span>Quantitative analyst</b></p></td><td style="padding:6px 8px;color:#96501c">Statistics agent</td><td style="padding:6px 0 6px 9px"><p style="margin:0">Recount usable answers by group and question version. Show denominators and gaps separately for live and simulated data.</p></td></tr>
+        <tr class="agent-detail"><td colspan="3">
+          <div id="step-7" style="scroll-margin-top:60px">
+            <details class="step-note">
+              <summary>07 · Recalculate the dashboard after each usable answer</summary>
+              <h3 class="role">Statistics agent · Quantitative analyst</h3>
+              <blockquote class="entry"><strong>Input</strong> · Quality-checked records and the evidence labels from step 8. Steps 7 and 8 run alongside each other. Recalculate on each new answer, correction or exclusion. Keep independent views for live and simulated interviews.</blockquote>
+              <table><thead><tr><th>Live measure</th><th>How to calculate it</th></tr></thead><tbody>
+              <tr><td>Fieldwork progress</td><td>Unique usable interviews against target, plus in-progress, pending review, excluded and unfilled places.</td></tr>
+              <tr><td>Coverage</td><td>Show actual versus target by group. Flag missing comparisons and concentration in one employer.</td></tr>
+              <tr><td>Consumption</td><td>Compare median bars per week by pantry access. Show the number answering in each group and check office attendance.</td></tr>
+              <tr><td>Hypothesis tracker</td><td>Count distinct respondents supporting, challenging or giving mixed evidence about a claim. Separate people who were never asked or gave no usable answer.</td></tr>
+              <tr><td>New themes</td><td>Track which ideas first appeared in each batch. Repetition can guide stopping, but cannot establish representativeness.</td></tr></tbody></table>
+              <blockquote class="entry"><strong>What does “significant” mean here?</strong> The status for this V1 example is “Descriptive only”. The groups are selected deliberately, recruitment adapts as the study runs and simulated answers are fictional. Display denominators and gaps. Do not manufacture a confidence score or p-value. A later confirmatory study would need its own sampling and analysis plan.</blockquote>
+              <blockquote class="entry"><strong>Handoff → review.</strong> Clicking a number should reveal its exact question, version, included answers and exclusions. A new follow-up has its own denominator from the moment it was introduced.</blockquote>
+            </details>
+          </div>
+        </td></tr>
+        <tr><td style="padding:6px 6px 6px 0"><p style="margin:0"><b style="color:#153c36"><span style="color:#9c5524">08 </span>Qualitative analyst</b></p></td><td style="padding:6px 8px;color:#96501c">Insights agent</td><td style="padding:6px 0 6px 9px"><p style="margin:0">Link each claim to supporting and opposing quotes. Send new themes and counterexamples to the director.</p></td></tr>
+        <tr class="agent-detail"><td colspan="3">
+          <div id="step-8" style="scroll-margin-top:60px">
+            <details class="step-note">
+              <summary>08 · Turn quotes into a board of claims and counterexamples</summary>
+              <h3 class="role">Insights agent · Qualitative analyst</h3>
+              <blockquote class="entry"><strong>Input</strong> · Accepted excerpts with person, group and question references. For each claim, separate what someone reported, what the team thinks it means and what remains unknown.</blockquote>
+              <blockquote class="entry"><strong>Illustrative simulation</strong> — “I think they’re expensive. I still eat one every office day because they’re in the pantry.”</blockquote>
+              <table><tbody>
+              <tr><th>Reported</th><td>The participant describes the bars as expensive and eats them on office days.</td></tr>
+              <tr><th>Interpretation</th><td>Their willingness to pay may differ from their willingness to eat a free bar.</td></tr>
+              <tr><th>Conflicting evidence</th><td>Someone else might pay full price outside the office. Look for that case before accepting price as the general explanation.</td></tr>
+              <tr><th>Open question</th><td>When the pantry runs out, do they buy the same bar, choose another snack or skip it?</td></tr>
+              </tbody></table>
+              <blockquote class="entry"><strong>Handoff → review.</strong> Each board entry includes the claim, evidence for and against, original excerpts and a proposed question. The agent sends the labels back to the statistics agent. Repeated mentions by one person cannot inflate the count.</blockquote>
+            </details>
+          </div>
+        </td></tr>
+        <tr style="background:#e6f2eb"><td style="padding:6px 6px 6px 0"><p style="margin:0"><b style="color:#153c36"><span style="color:#9c5524">09 </span>Research director</b></p></td><td style="padding:6px 8px;color:#96501c">Review agent</td><td style="padding:6px 0 6px 9px"><p style="margin:0">Choose continue, revise, expand or conclude. If the payer is unclear, change the probe. If a group is missing, return to step 3.</p></td></tr>
+        <tr class="agent-detail"><td colspan="3">
+          <div id="step-9" style="scroll-margin-top:60px">
+            <details class="step-note">
+              <summary>09 · Decide whether to change the next cohort</summary>
+              <h3 class="role">Review agent · Research director</h3>
+              <blockquote class="entry"><strong>Input</strong> · The original brief, remaining budget, quality flags, group coverage and evidence board. After every batch, the director looks for the strongest competing explanation and names the comparison that could distinguish it.</blockquote>
+              <table><thead><tr><th>Decision</th><th>When to use it</th><th>What happens next</th></tr></thead><tbody>
+              <tr><td>Continue</td><td>A planned group still has unfilled places.</td><td>Keep the guide and return the gap to sourcing.</td></tr>
+              <tr><td>Revise</td><td>“Free at work” does not reveal who paid.</td><td>Add a neutral probe. Save version 2 and keep the common questions unchanged.</td></tr>
+              <tr><td>Expand</td><td>The first group lacks workers without free bars.</td><td>Return a revised quota to the cohort agent. Search additional employers and screen for actual access.</td></tr>
+              <tr><td>Conclude</td><td>The comparison is informative enough for the brief, or there are no slots left.</td><td>Send the evidence, contradictions and unresolved questions to reporting.</td></tr>
+              </tbody></table>
+              <blockquote class="entry"><strong>Worked second batch</strong> · If office availability emerges, seek five simulated workers with access to free bars and five without. Recruit comparable office attendance where possible. Select on access, leaving consumption frequency free to vary. Compare their answers within this batch. Do not pool the first batch’s forced frequency mix into the new comparison.</blockquote>
+              <blockquote class="entry"><strong>Worked third batch</strong> · If attendance still explains the difference, ask hybrid workers to reconstruct their latest office day and home day. If the pattern instead centres on taste, compare people who finished the bar with those who left it unfinished. Do not force the pantry storyline when evidence points elsewhere.</blockquote>
+              <blockquote class="entry"><strong>Visible handoff</strong> · Save the previous plan, the reply that challenged it, the missing comparison, the revised search and the new question. The judge should be able to trace each change to a specific answer.</blockquote>
+            </details>
+          </div>
+        </td></tr>
+        <tr><td style="padding:6px 6px 6px 0"><p style="margin:0"><b style="color:#153c36"><span style="color:#9c5524">10 </span>Account director</b></p></td><td style="padding:6px 8px;color:#96501c">Reporting agent</td><td style="padding:6px 0 6px 9px"><p style="margin:0">Answer the original question. Show the comparison, contrary evidence, limits and what remains unresolved.</p></td></tr>
+        <tr class="agent-detail"><td colspan="3">
+          <div id="step-10" style="scroll-margin-top:60px">
+            <details class="step-note">
+              <summary>10 · Answer the original question and show the limits</summary>
+              <h3 class="role">Reporting agent · Account director</h3>
+              <blockquote class="entry"><strong>Input</strong> · The founder’s exact question, completed comparisons, sources, guide versions and director’s reason for stopping. The reporting agent checks each sentence against the evidence board and removes claims that have no support.</blockquote>
+              <blockquote class="entry"><strong>Example of the intended report, using fictional testimony</strong></blockquote>
+              <blockquote>Some simulated workers described bars as expensive while eating them regularly when the office supplied them. For those participants, a price complaint alone doesn’t explain consumption frequency. What the pantry comparison leaves open is whether the key difference is cost or simply having a snack within reach.</blockquote>
+              <blockquote class="entry"><strong>Evidence shown below the answer</strong> · Report the actual sample and usable denominator for each comparison, a supporting excerpt, a contrary case if available and who is missing. If only the simulated group has enough answers, label the entire comparison simulated and state that the live research question remains open.</blockquote>
+              <blockquote class="entry"><strong>Final question for the founder</strong> · “When free bars weren’t available, what did workers eat and pay for instead?” End with the evidence needed to resolve the uncertainty. V1 stops at research findings.</blockquote>
+            </details>
+          </div>
+        </td></tr>
+        </tbody>
+      </table>
+    </section>
+    <hr style="margin:14px 0">
+    <section id="review">
+      <h2 style="font-size:17px;color:#153c36;margin:0 0 5px">How the research director changes the study</h2>
+      <p class="lead" style="font-size:14px;line-height:1.38;margin:0 0 9px"><strong>After each group, ask what could make the leading explanation wrong.</strong> If every participant gets free bars, more interviews with the same audience won’t settle the price question.</p>
+      <div style="display:grid;grid-template-columns:1fr 25px 1fr 25px 1fr;align-items:center;text-align:center;gap:3px;font-size:13px;line-height:1.35">
+        <p style="margin:0;padding:9px 5px;background:#e6f2eb;border-radius:5px"><strong>Interview a group</strong><br>Keep the core questions</p>
+        <span aria-hidden="true" style="color:#287461;font-size:21px">→</span>
+        <p style="margin:0;padding:9px 5px;background:#faecde;border-radius:5px"><strong>Review the evidence</strong><br>Check for a missing group</p>
+        <span aria-hidden="true" style="color:#287461;font-size:21px">→</span>
+        <p style="margin:0;padding:9px 5px;background:#e6f2eb;border-radius:5px"><strong>Refine or finish</strong><br>Explain the decision</p>
+      </div>
+      <p style="margin:0 14% 9px;padding:4px 0;border:solid #569080;border-width:0 1.5px 1.5px;border-radius:0 0 7px 7px;color:#155d50;text-align:center;font-size:12.5px"><strong>↶ &nbsp; If evidence is missing, revise the screener and repeat</strong></p>
+      <p style="font-size:13.5px;line-height:1.37;margin:0"><strong>Stopping rule</strong> · Finish when the comparison answers the brief or the interview budget runs out. If evidence is mixed, show the disagreement and label the question unresolved.</p>
+    </section>
+    <hr style="margin:14px 0">
+    <section id="next-steps">
+      <h2 style="font-size:17px;color:#153c36;margin:0 0 5px">How the team runs V1 locally</h2>
+      <p class="lead" style="font-size:14px;line-height:1.38;margin:0 0 6px"><strong>Local Codex agents share a study record.</strong> Each role reads the latest brief, target groups, guide and evidence, then adds its output. Keep the fictional panel’s private backstories hidden from the interviewer. Never attach invented replies to real profiles.</p>
+      <p style="font-size:13.5px;line-height:1.38;margin:0"><strong>Demo check</strong> · Trace a quote to the challenged claim, revised Crustdata search, updated screener and final answer. If replies point to taste instead of price, the next group must change too.</p>
+    </section>
+  </div>
+  <!-- CONTENT END -->
+</main>
+</body>
+</html>

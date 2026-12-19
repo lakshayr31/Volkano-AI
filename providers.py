@@ -320,6 +320,7 @@ Do not open files, use tools, browse, run commands or narrate. Output ONE JSON o
 Use plain English, Indian settings and concise natural labels. Do not invent any actual people, purchase data, or results.
 """
     if task in ("design", "audience"):
+        brief["roles"] = s.get("roles", [])
         brief.update(origin=s.get("source", ""), prior_study=s.get("prior", ""))
         brief["discussion"] = [
             {"role": turn["role"], "text": redact(turn["text"])} for turn in s.get("chat", [])[-6:]
@@ -328,6 +329,9 @@ Use plain English, Indian settings and concise natural labels. Do not invent any
 {"text":"Short reason for the proposed comparison and one clarifying question", "title":"4 to 7 words",
 "topic":"short specific product or service", "objective":"precise research question", "hypotheses":["three testable claims, max 55 characters each"],
 "query":"India professional profile search, roles and named cities only", "roles":["role","role"],
+"strategies":[{"id":"baseline","title":"short name","query":"editable professional search","rationale":"what this helps test","screen":"one neutral eligibility question","signal":"profile attribute or proxy"},
+{"id":"interest","title":"...","query":"...","rationale":"...","screen":"...","signal":"..."},
+{"id":"comparison","title":"...","query":"...","rationale":"...","screen":"...","signal":"..."}],
 "questions":[{"text":"Neutral open question about a specific recent occasion","kind":"required","when":""}],
 "geo":{"Bengaluru":100},"income":{"Under ₹5L":30,"₹5–15L":40,"Above ₹15L":30},"age":{"18–24":25,"25–34":45,"35+":30},
 "cohorts":[{"name":"short label","reason":"why compare","target":10}],"target":30,"batch":10,
@@ -340,6 +344,19 @@ Use 2–4 distinct cohorts. Adjust every field to the original founder prompt, t
 Earlier draft fields are suggestions only. Honour any specified city, population, sample size and exclusions.
 All distributions are integer percentages totalling 100, no age under 18. Cohort targets sum to target.
 Use concrete Indian city names as geo keys. Do not assume Crustdata knows purchases or income.
+Write exactly three distinct strategies for finding NEW people. Each query is a concise natural
+language Crustdata Person Search using only professional attributes and target cities in India.
+Baseline uses relevant roles and geography. Interest uses specific industry or professional profile
+keywords as a proxy. Comparison must test the alternative explanation in the founder's question.
+Choose a professional signal relevant to that exact contrast and explain why it might matter.
+For store vs online decisions compare physical retail and e-commerce experience, then verify
+the actual purchase channel. For workplace perks, compare large firms with startups. Use
+employer size only when workplace context or organisation size matters to the brief.
+Never assume placeholder draft roles are the target. For protein bars at work, consider
+tech and consulting roles, fitness or nutrition profile terms, and access to workplace perks.
+State the concrete proxy in signal. Never imply access to public posts, contacts, age, income,
+purchase history or personal interests. Verify actual behaviour with a neutral screener.
+Use short titles (under 60 characters), one sentence for rationale and one question for screen.
 The default target is 30 and first batch 10. For smaller studies leave room for a second batch.
 Prior work may suggest a question but never counts as new evidence. Preserve explicitly added questions.
 For demo rehearsal only, include two distinct fictional scripts per cohort in scenarios. Each answers
@@ -347,7 +364,7 @@ array must match the final question count exactly. Use specific, natural 5-12 wo
 counterexamples, avoid identifying details. Never treat these scripts as observations.
 """
         if task == "audience":
-            instructions += "Keep the supplied questions unchanged. Only refine the audience and rehearsal scripts."
+            instructions += "Keep the supplied questions unchanged. Only refine the audience, its three search strategies and rehearsal scripts."
     else:
         evidence = {
             p["id"]: [redact(t["text"])[:220] for t in p["transcript"] if t["role"] == "user"][:6]

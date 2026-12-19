@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Fieldwork remembers and how it decides</title>
+<style>
+  /* Notion/Linear light palette: white page, neutral greys, indigo chrome.
+     --accent stays RESERVED for comment machinery and is deliberately indigo rather than
+     blue — blue would read as the content-semantic --c-info, and annotation affordances
+     must stay visually distinct from document content. */
+  :root {
+    --bg: #ffffff;
+    --panel: #f7f7f8;
+    --ink: #17181a;
+    --ink-soft: #6b6f76;
+    --rule: #e4e4e7;
+    --accent: #5e6ad2;
+    --accent-soft: #eef0fb;
+    --highlight: #fdecc8;
+    --highlight-active: #f7cf7a;
+    --code-bg: #f6f6f7;
+    --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; font-size: 15px; line-height: 1.55; }
+  body { min-height: 100vh; transition: padding-right 0.15s ease; }
+  body.sidebar-open { padding-right: 360px; }
+  main {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 80px 56px 120px 96px; /* extra left padding for gutter */
+  }
+  /* Sidebar overlays the right edge as a fixed panel — never shifts content. */
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 0 0 12px; letter-spacing: -0.005em; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  p { margin: 0 0 12px; }
+  p.lead { font-size: 16px; }
+  p.lead strong { font-weight: 600; }
+  p.summary { color: var(--ink-soft); margin-bottom: 24px; }
+  hr { border: none; border-top: 1px solid var(--rule); margin: 40px 0; }
+  section { scroll-margin-top: 60px; }
+  nav.toc { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 20px 24px; margin-bottom: 40px; }
+  nav.toc h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 8px; }
+  nav.toc ol { margin: 0; padding-left: 20px; }
+  nav.toc li { margin: 4px 0; }
+  nav.toc a { color: var(--ink); text-decoration: none; }
+  nav.toc a:hover { color: var(--accent); }
+  details { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; margin: 12px 0; }
+  details[open] { padding-bottom: 16px; }
+  details > summary { cursor: pointer; font-weight: 500; color: var(--ink-soft); user-select: none; }
+  details > summary:hover { color: var(--accent); }
+  details > *:not(summary) { margin-top: 12px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.92em; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; }
+  pre code { background: transparent; padding: 0; display: block; }
+  pre .code-line { display: block; min-height: 1.55em; padding-left: 2px; border-radius: 2px; }
+  pre .code-line:hover { background: rgba(0,0,0,0.04); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-weight: 600; color: var(--ink-soft); font-size: 13px; }
+  blockquote { margin: 12px 0; padding: 8px 16px; border-left: 3px solid var(--rule); color: var(--ink-soft); }
+
+  /* Semantic color components — content-semantic, class-gated additions only.
+     --accent (orange) stays reserved for comment machinery; these tokens color document content:
+     info = primary flow / the thing being built, good = success/verified, warn = waiting/caution/trap,
+     bad = failure/gap, purple = external systems, muted = inactive/intentionally-skipped. */
+  :root {
+    --c-info: #0969da;
+    --c-good: #1a7f37;
+    --c-warn: #9a6700;
+    --c-bad: #cf222e;
+    --c-purple: #8250df;
+    --c-muted: var(--ink-soft);
+    --c-info-soft: #ddf4ff;
+    --c-good-soft: #dafbe1;
+    --c-warn-soft: #fff8c5;
+    --c-bad-soft: #ffebe9;
+    --c-purple-soft: #fbefff;
+    --font-mono: "SF Mono", Menlo, Consolas, monospace;
+  }
+  .sch-pill { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.03em; border-radius: 5px; padding: 1px 7px; color: #fff; vertical-align: middle; }
+  .sch-pill-info { background: var(--c-info); }
+  .sch-pill-good { background: var(--c-good); }
+  .sch-pill-warn { background: var(--c-warn); }
+  .sch-pill-bad { background: var(--c-bad); }
+  .sch-pill-purple { background: var(--c-purple); }
+  .sch-pill-muted { background: var(--c-muted); }
+  /* Bare notes default to the caution look because unlabeled callouts are most often traps/caveats; variants recolor the border+background pair. */
+  .sch-note { border-left: 3px solid var(--c-warn); background: var(--c-warn-soft); border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 12px 0; font-size: 13.5px; }
+  .sch-note b, .sch-note strong { color: var(--c-warn); }
+  .sch-note-info { border-left-color: var(--c-info); background: var(--c-info-soft); }
+  .sch-note-info b, .sch-note-info strong { color: var(--c-info); }
+  .sch-note-good { border-left-color: var(--c-good); background: var(--c-good-soft); }
+  .sch-note-good b, .sch-note-good strong { color: var(--c-good); }
+  .sch-note-bad { border-left-color: var(--c-bad); background: var(--c-bad-soft); }
+  .sch-note-bad b, .sch-note-bad strong { color: var(--c-bad); }
+  .sch-decision { border: 2px solid var(--c-info); border-radius: 10px; padding: 14px 18px; background: var(--c-info-soft); margin: 16px 0; font-size: 14.5px; }
+  .sch-decision b, .sch-decision strong { color: var(--c-info); }
+  .sch-yes { color: var(--c-good); font-weight: 700; }
+  .sch-no { color: var(--c-bad); font-weight: 700; }
+  .sch-wait { color: var(--c-warn); font-weight: 700; }
+  .sch-noop { color: var(--c-muted); font-weight: 700; }
+  /* Markup contract: <div class="sch-card"><div class="top"><span class="name">…</span><span class="sch-pill sch-pill-…">…</span></div><div class="id">…</div>…</div> */
+  .sch-card { border: 1px solid var(--rule); border-radius: 11px; padding: 13px 16px; margin: 14px 0; background: var(--panel); }
+  .sch-card .top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .sch-card .name { font-weight: 600; font-size: 15px; }
+  .sch-card .id { font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+  /* Opt-in tinted table — bare table/th/td untouched (base table rule already collapses borders). */
+  table.sch-matrix th { background: var(--code-bg); }
+  table.sch-matrix th, table.sch-matrix td { border: 1px solid var(--rule); padding: 5px 8px; font-size: 12.5px; }
+
+  /* Diagram figures — mermaid renders into .diagram-canvas; figcaption is the caption strip. */
+  figure.diagram { border: 1px solid var(--rule); border-radius: 11px; margin: 14px 0; padding: 0; overflow: hidden; background: var(--panel); }
+  figure.diagram figcaption { border-top: 1px solid var(--rule); background: var(--code-bg); padding: 8px 14px; font-size: 12.5px; color: var(--ink-soft); }
+  /* Error card is pure CSS-generated content off the figure's data attrs, so it
+     never enters main.textContent and can't shift the document hash. */
+  figure.diagram.diagram-error .diagram-canvas { display: none; }
+  figure.diagram.diagram-error pre.mermaid { display: none; }  /* canvas-less figures: never show the mangled pre above the ::after source */
+  figure.diagram.diagram-error::before { content: '⚠ Diagram failed to render: ' attr(data-error-message); display: block; padding: 10px 14px; background: var(--c-bad-soft); color: var(--c-bad); font-size: 13px; font-weight: 600; }
+  figure.diagram.diagram-error::after { content: attr(data-source); display: block; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12.5px; padding: 12px 14px; background: var(--code-bg); }
+
+  /* Diagram interaction runtime (PR3) — toolbar, focus dim, sequence stepper, expand overlay.
+     Rules key off .diagram-canvas (not figure.diagram) so they keep applying after the
+     canvas travels into the expand overlay. */
+  .diagram-canvas { position: relative; padding: 12px; overflow: auto; }
+  .diagram-toolbar { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center; z-index: 5; }
+  .diagram-toolbar button { border: 1px solid var(--rule); background: var(--panel); color: var(--ink-soft); border-radius: 7px; width: 26px; height: 26px; font-size: 14px; line-height: 1; padding: 0; cursor: pointer; }
+  .diagram-toolbar button:hover { color: var(--ink); border-color: var(--ink-soft); }
+  .diagram-stepper { display: flex; gap: 4px; align-items: center; margin-left: 6px; }
+  /* an explicit display beats the UA's [hidden] rule, so restate it — the runtime hides
+     this slot via the hidden attribute when a diagram has no steppable messages. */
+  .diagram-stepper[hidden] { display: none; }
+  /* Label text is CSS-generated off data-step. The document hash is safe regardless:
+     DocModel captures it once, before this runtime ever runs, and never recomputes it
+     (the toolbar's own buttons DO add text nodes inside main). The real benefit here is
+     that a generated label isn't selectable text, so it can't land in a comment quote. */
+  /* min-width holds the widest generated label ("All N steps") so the ‹ › buttons don't
+     shift sideways as the user steps through a sequence. */
+  .diagram-stepper .step-label { font-size: 12px; color: var(--ink-soft); min-width: 74px; text-align: center; }
+  .diagram-stepper .step-label::after { content: attr(data-step); }
+  .seq-dim { opacity: .15; }
+  /* Focus mode: dim unfocused nodes + the edge kinds with a pinned node↔edge id mapping.
+     state path.transition is deliberately absent (edge ids carry no node reference —
+     node-highlight-only degradation, see the runtime's fixture notes).
+     Any edge selector added to DIAGRAM_FOCUS must also be added HERE, or its edges will
+     match in JS but never visibly dim. */
+  .diagram-canvas svg.focus-mode g.node:not(.focused),
+  .diagram-canvas svg.focus-mode path.flowchart-link:not(.focused),
+  .diagram-canvas svg.focus-mode path.relation:not(.focused),
+  .diagram-canvas svg.focus-mode path.relationshipLine:not(.focused) { opacity: .15; }
+  #scholia-diagram-overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.45); z-index: 380; }
+  #scholia-diagram-overlay.open { display: flex; }
+  /* Fills the viewport rather than shrink-wrapping the diagram, so Expand always expands;
+     the runtime scales the SVG to fit this box on open. */
+  #scholia-diagram-overlay .overlay-well { position: relative; background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; width: 92vw; height: 88vh; overflow: auto; padding: 10px; box-shadow: var(--shadow); }
+  #scholia-diagram-overlay .overlay-well > .diagram-canvas { width: 100%; height: 100%; }
+  #scholia-diagram-overlay .overlay-close { position: absolute; top: 12px; right: 18px; background: transparent; border: none; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; padding: 4px; }
+
+  /* Header bar */
+  header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(255,255,255,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
+  header.bar button { font-family: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
+  header.bar button:hover { border-color: var(--accent); color: var(--accent); }
+  header.bar button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  header.bar button.primary:hover { background: #4c56c0; color: white; }
+
+  /* Per-block gutter button */
+  .commentable { position: relative; }
+  .commentable > .add-line-comment {
+    position: absolute;
+    left: -34px;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.12s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: inherit;
+    z-index: 10;
+  }
+  .commentable:hover > .add-line-comment { opacity: 1; }
+  .commentable > .add-line-comment:hover { background: var(--accent); color: white; border-color: var(--accent); }
+  /* Once a line has a block comment, hide the + so the badge has the gutter slot to itself. */
+  .commentable.has-block-comment > .add-line-comment { display: none; }
+  /* Smaller offset for code lines (they live inside pre's padding) */
+  pre .commentable > .add-line-comment { left: -28px; width: 18px; height: 18px; font-size: 12px; top: 0; }
+  li.commentable > .add-line-comment { left: -50px; }
+
+  /* Block-comment indicator (small left-edge stripe + badge) */
+  .has-block-comment { box-shadow: inset 3px 0 0 var(--accent); padding-left: 6px; }
+  .has-block-comment .block-badge { position: absolute; left: -34px; top: 0; width: 22px; height: 22px; background: var(--accent); color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
+  li.commentable.has-block-comment .block-badge { left: -50px; }
+  pre .commentable.has-block-comment .block-badge { left: -28px; width: 18px; height: 18px; font-size: 10px; }
+
+  /* Whole-block selection highlight — a selection comment fills every commentable
+     block it touches (block-anchored, like line comments). The numbered badge sits
+     on the FIRST touched block only, top-right like the old .marker. */
+  .block-comment-hl { background: var(--highlight); border-radius: 3px; cursor: pointer; }
+  .block-comment-hl:hover, .block-comment-hl.active { background: var(--highlight-active); }
+  .block-comment-hl > .block-hl-badge { position: absolute; top: -10px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px; background: var(--accent); color: white; border-radius: 8px; font-size: 10px; line-height: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; z-index: 10; }
+  /* Resolved selection block — greyed + struck (matches the resolved line/card look). */
+  .block-comment-hl.resolved { background: #ececee; color: #9a9ca1; text-decoration: line-through; }
+  .block-comment-hl.resolved > .block-hl-badge { background: #b4b6bb; text-decoration: none; }
+  /* Carried-over selection block — accent ring, mirroring the carried marker. */
+  .block-comment-hl.carried { box-shadow: 0 0 0 1px var(--accent) inset; }
+
+  /* Selection toolbar */
+  #selection-toolbar { position: absolute; background: var(--ink); color: white; padding: 4px 6px; border-radius: 4px; box-shadow: var(--shadow); display: none; z-index: 200; }
+  #selection-toolbar button { background: transparent; color: white; border: none; font-family: inherit; font-size: 13px; cursor: pointer; padding: 2px 8px; }
+  #selection-toolbar button:hover { color: var(--highlight); }
+
+  /* Compose popup */
+  #compose { position: absolute; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; box-shadow: var(--shadow); width: 340px; display: none; z-index: 250; }
+  #compose textarea { width: 100%; min-height: 70px; font-family: inherit; font-size: 14px; padding: 8px; border: 1px solid var(--rule); border-radius: 4px; resize: vertical; }
+  #compose .quote { font-size: 12px; color: var(--ink-soft); margin-bottom: 8px; max-height: 56px; overflow: hidden; line-height: 1.3; }
+  #compose .actions { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+  #compose button { font-family: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; }
+  #compose button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+
+  /* Toast — transient messages (replaces native alert) */
+  #scholia-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(12px); background: var(--ink); color: #fff; font-size: 13px; line-height: 1.4; padding: 10px 16px; border-radius: 6px; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; z-index: 400; max-width: 80vw; }
+  #scholia-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Confirm dialog — destructive actions (replaces native confirm) */
+  #scholia-confirm-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.28); display: none; align-items: center; justify-content: center; z-index: 500; }
+  #scholia-confirm-backdrop.show { display: flex; }
+  #scholia-confirm { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 20px; width: 360px; max-width: 90vw; box-shadow: var(--shadow); }
+  #scholia-confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.45; color: var(--ink); }
+  #scholia-confirm .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  #scholia-confirm button { font-family: inherit; font-size: 13px; padding: 6px 14px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
+  #scholia-confirm button.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
+
+  /* Sidebar */
+  aside.sidebar { position: fixed; top: 44px; right: 0; bottom: 0; width: 360px; background: var(--panel); border-left: 1px solid var(--rule); overflow-y: auto; padding: 20px; display: none; }
+  body.sidebar-open aside.sidebar { display: block; }
+  aside.sidebar h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 16px; margin-top: 0; }
+  .comment-item { background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; margin-bottom: 12px; cursor: pointer; }
+  .comment-item:hover { border-color: var(--accent); }
+  .comment-item .meta { font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .comment-item .quote { font-size: 12px; color: var(--ink-soft); background: var(--highlight); padding: 4px 6px; border-radius: 3px; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .comment-item.block-comment .quote { background: var(--accent-soft); }
+  .comment-item .body { font-size: 13px; white-space: pre-wrap; }
+  .comment-item .row { display: flex; gap: 6px; margin-top: 8px; }
+  .comment-item button { font-family: inherit; font-size: 11px; padding: 2px 8px; border: 1px solid var(--rule); background: transparent; border-radius: 3px; cursor: pointer; color: var(--ink-soft); }
+  .comment-item button:hover { color: var(--accent); border-color: var(--accent); }
+  .empty { color: var(--ink-soft); font-size: 13px; }
+
+  /* Carried-over + detached treatments (resolve lifecycle) */
+  .comment-item.carried-over { border-left: 3px solid var(--accent); }
+  .comment-item .detached-note { font-size: 11px; color: var(--accent); font-weight: 600; margin-bottom: 8px; }
+  .comment-item .resolution-note { font-size: 12px; color: var(--ink-soft); background: var(--accent-soft); border-radius: 4px; padding: 6px 8px; margin-top: 8px; }
+
+  /* Sidebar Open / Resolved tabs */
+  #comment-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  #comment-tabs .tab { flex: 1; font-family: inherit; font-size: 12px; padding: 6px 8px; border: 1px solid var(--rule); background: var(--bg); border-radius: 4px; cursor: pointer; color: var(--ink-soft); }
+  #comment-tabs .tab.active { background: var(--accent); color: white; border-color: var(--accent); }
+  .resolve-all { width: 100%; font-family: inherit; font-size: 12px; padding: 7px 8px; margin-bottom: 12px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); border-radius: 4px; cursor: pointer; font-weight: 600; }
+  .resolve-all:hover { background: var(--accent); color: white; }
+  .comment-item.resolved { opacity: 0.6; }
+  .comment-item.resolved .quote { background: #ececee; color: #9a9ca1; text-decoration: line-through; }
+
+  /* Doc highlight — resolved (greyed / struck) + carried-over (rotate glyph) */
+  .block-badge.resolved { background: #b4b6bb; }
+  .has-block-comment.resolved { box-shadow: inset 3px 0 0 #b4b6bb; }
+  .block-badge.carried::after { content: '↻'; position: absolute; top: -7px; right: -7px; font-size: 9px; line-height: 1; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 1px 2px; }
+</style>
+<style>@media(max-width:700px){main{padding:22px 16px}table{display:block;overflow:auto}}</style>
+</head>
+<body>
+<main>
+  <!-- CONTENT START -->
+<style>
+body{background:#eaf0ee}
+body main{max-width:834px;margin:auto;padding:64px 20px 40px;--fx-ink:#103631;--fx-fg:#233f3c;--fx-muted:#526d68;--fx-green:#006e61;--fx-mint:#e9f5ef;--fx-line:#d1dfda;color:var(--fx-fg);font:15px/1.38 Arial,sans-serif}
+nav.toc.fx-nav{margin:0 0 15px;padding:0;background:none;border:0;display:flex;justify-content:center;flex-wrap:wrap;gap:8px 28px;font-size:13px}
+nav.toc.fx-nav a{color:var(--fx-green);font-weight:bold}
+.fx-page{box-sizing:border-box;position:relative;background:white;min-height:1122px;padding:42px 57px 92px;box-shadow:0 2px 19px #153a3520;scroll-margin-top:58px}
+.fx-top,.fx-bottom{display:flex;justify-content:space-between;align-items:center;color:var(--fx-muted);font-size:12px;font-weight:bold;letter-spacing:.04em}
+.fx-top{border-bottom:1px solid var(--fx-line);padding-bottom:15px}
+.fx-logo{color:var(--fx-ink);font-size:14px;display:flex;align-items:center;gap:9px}
+.fx-logo:before{content:"";display:inline-block;width:24px;height:24px;background:linear-gradient(white,white) 5px 6px/14px 2px no-repeat,linear-gradient(white,white) 5px 11px/10px 2px no-repeat,linear-gradient(white,white) 5px 16px/7px 2px no-repeat,var(--fx-green)}
+.fx-bottom{position:absolute;bottom:33px;left:57px;right:57px;border-top:1px solid var(--fx-line);padding-top:15px;font-size:11px}
+.fx-bottom span:last-child{color:var(--fx-green)}
+.fx-page h1,.fx-page h2{font:normal 36px/1.13 Georgia,serif;color:var(--fx-ink);margin:22px 0 14px;letter-spacing:-.018em}
+.fx-page h1{max-width:550px;font-size:38px}
+.fx-page p{margin:0 0 14px}
+.fx-page .lead,.fx-page .summary{font-size:16.3px;line-height:1.42;color:var(--fx-fg);margin:0 0 24px}
+.fx-page strong,.fx-page h3{color:var(--fx-ink)}
+.fx-page .lead strong{font-weight:400}
+.fx-page h3{font-size:16px;line-height:1.23;margin:0 0 5px}
+.fx-page .fx-tag{font:700 12.3px/1.35 Arial,sans-serif;letter-spacing:.055em;color:var(--fx-green);margin:25px 0 13px}
+.fx-page blockquote{margin:0 0 20px;color:var(--fx-ink);background:var(--fx-mint);border-left:4px solid var(--fx-green);padding:14px 20px;font:italic 17px/1.45 Georgia,serif}
+.fx-figure{display:flex;align-items:center;gap:22px;margin:8px 0 22px}
+.fx-bars{flex:1;min-width:0}
+.fx-series{display:flex;align-items:center;gap:13px;font-size:14px;margin-top:8px}
+.fx-series>span{width:100px}
+.fx-blocks{display:flex;flex:1;gap:4px}
+.fx-blocks i{background:#e4ece9;flex:1;height:14px}
+.fx-blocks .fx-hit{background:var(--fx-muted);animation:fx-show .45s ease both}
+.fx-series:last-child .fx-hit{background:var(--fx-green);animation-delay:.14s}
+.fx-note{width:34%;color:var(--fx-muted);font-size:13.4px;line-height:1.4}
+.fx-flow{display:flex;gap:12px;align-items:baseline;border-top:1px solid var(--fx-line);padding:12px 0;font-size:14.3px}
+.fx-flow b{width:135px;flex-shrink:0;color:var(--fx-ink)}
+.fx-flow p{flex:1;margin:0}
+.fx-page .fx-aside{color:var(--fx-green);font:italic 13.8px/1.5 Georgia,serif;margin:12px 0 0}
+.fx-list>div{position:relative;padding:12px 0 12px 54px;border-top:1px solid var(--fx-line);break-inside:avoid}
+.fx-idx{position:absolute;left:0;top:10px;font:21px Georgia,serif;color:var(--fx-green)}
+.fx-list p{font-size:14.6px;line-height:1.36;margin:0}
+.fx-priorities>div{padding:15px 0 15px 44px}
+.fx-priorities .fx-idx{top:13px}
+.fx-ref{float:right;color:var(--fx-muted);font-size:11px;font-weight:bold;letter-spacing:.04em;padding:3px 0 0 8px}
+.fx-page .fx-feature{font:25px/1.2 Georgia,serif;margin:0 0 11px}
+.fx-compare{display:flex;gap:14px;margin:18px 0 22px}
+.fx-scenario{flex:1;background:var(--fx-mint);padding:19px 17px;color:var(--fx-fg);font-size:14.4px}
+.fx-scenario b{display:block;font-size:16px;color:var(--fx-green);margin-bottom:8px}
+.fx-scenario:last-child{background:#fbf0e5}
+.fx-scenario:last-child b{color:#93451d}
+.fx-scenario em{display:block;font:italic 14.6px/1.4 Georgia,serif;color:var(--fx-ink);margin-top:15px}
+.fx-gap{margin:26px 0;border:0}
+@keyframes fx-show{from{opacity:.15}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){[class^="fx-"],[class*=" fx-"]{animation:none!important;transition:none!important;opacity:1}}
+@media screen and (max-width:690px){
+body main{padding:60px 0 20px}
+.fx-page{padding:28px 20px 82px 39px;min-height:0}
+.fx-page h1,.fx-page h2{font-size:29px}
+.fx-top,.fx-bottom{font-size:9px}
+.fx-bottom{left:39px;right:20px}
+.fx-figure,.fx-compare,.fx-flow{display:block}
+.fx-note{width:auto;margin-top:10px}
+.fx-scenario+.fx-scenario{margin-top:10px}
+.fx-list>div{padding-left:33px}
+.fx-ref{float:none;display:block;margin:0 0 5px;padding:0}
+.fx-series>span{width:87px}
+.fx-blocks{gap:2px}
+}
+@page{size:A4;margin:0}
+@media print{
+html,body,body.sidebar-open,body main{min-height:0;padding:0!important;margin:0!important;max-width:none;background:white;transition:none}
+body *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+header.bar,aside.sidebar,nav.toc.fx-nav,.fx-gap,.add-line-comment,.block-badge,.block-hl-badge,#selection-toolbar,#compose,body>div{display:none!important}
+.fx-page{padding:11mm 15mm 21mm;height:296mm;min-height:0;box-shadow:none;break-before:page}
+.fx-logo:before{background:var(--fx-green);content:"≡";font:700 23px/22px Arial,sans-serif;text-align:center;color:white}
+.fx-page:first-of-type{break-before:auto}
+.fx-bottom{bottom:8.8mm;left:15mm;right:15mm}
+.fx-list>div{padding-top:9px;padding-bottom:9px}
+.fx-list p{font-size:14.3px;line-height:1.31}
+.fx-priorities>div{padding-top:14px;padding-bottom:14px}
+.fx-blocks .fx-hit{animation:none!important;opacity:1}
+.block-comment-hl,.hl{color:inherit!important;background:none!important;text-decoration:none!important}
+}
+</style>
+<nav class="toc fx-nav" aria-label="Go to page"><a href="#inside-v1">01 &nbsp; Inside V1</a><a href="#ideas">02 &nbsp; Product ideas</a><a href="#priorities">03 &nbsp; Build priorities</a></nav>
+<section id="inside-v1" class="fx-page">
+<div class="fx-top"><span class="fx-logo">FIELDWORK</span><span>01 &nbsp; / &nbsp; INSIDE V1</span></div>
+<h1>What Fieldwork remembers<br>and how it decides</h1>
+<p class="summary">Codex helps design a study and interpret answers. Local rules decide which questions to ask during an interview and which comparison to try in the next batch.</p>
+<h3 class="fx-tag">THE BENGALURU PROTEIN BAR STUDY &nbsp; / &nbsp; SIMULATION</h3>
+<blockquote>“My employer pays. It cost me ₹0. It is expensive. I still eat one sometimes because the office pantry stocks them.”</blockquote>
+<div class="fx-figure"><div class="fx-bars"><strong>First 10 fictional interviews</strong><div class="fx-series"><span>Price</span><div class="fx-blocks" aria-hidden="true"><i class="fx-hit"></i><i class="fx-hit"></i><i class="fx-hit"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><b>3 of 10</b></div><div class="fx-series"><span>Office access</span><div class="fx-blocks" aria-hidden="true"><i class="fx-hit"></i><i class="fx-hit"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><b>2 of 10</b></div></div><div class="fx-note">One person can appear in both counts. The rules match phrases in each answer.</div></div>
+<p>Price came up more often. Fieldwork still chose office access because the code gives it priority. The next batch compared people with similar office attendance and different access to free bars. After 20 usable responses, the review moved to price.</p><p><strong>The useful insight is that eating a bar and paying for it are separate behaviours. The open question is whether Fieldwork could discover that distinction in an unfamiliar category.</strong></p>
+<h3 class="fx-tag">HOW INFORMATION MOVES THROUGH V1</h3>
+<div class="fx-flow"><b>Design</b><p>The CSV keeps the full study history. Codex gets the current plan, brand notes and up to six recent design messages to draft questions, groups and a search query.</p></div>
+<div class="fx-flow"><b>Recruitment</b><p>Crustdata can supply professional profiles. Confirm buying behaviour, income and eligibility separately. Live search still needs verification with an API key.</p></div>
+<div class="fx-flow"><b>Interviews</b><p>Keyword rules trigger follow-ups. A batch review can add a probe for the next volunteer. People still manage recruitment and quotas.</p></div>
+<div class="fx-flow"><b>Analysis</b><p>Codex can review the first six replies per person, up to 220 characters each, from up to 30 usable interviews in one source. Later answers can be missed. Check the cited transcript before relying on a claim.</p></div>
+<p class="fx-aside">“Ask director” saves advice to the research feed. The automatic batch review runs separately.</p>
+<div class="fx-bottom"><span>FOUNDER’S NOTE &nbsp; / &nbsp; RESEARCH INTELLIGENCE</span><span>01 &nbsp; / &nbsp; 03</span></div>
+</section>
+<hr class="fx-gap">
+<section id="ideas" class="fx-page">
+<div class="fx-top"><span class="fx-logo">FIELDWORK</span><span>02 &nbsp; / &nbsp; PRODUCT IDEAS</span></div>
+<h2>Ten ways to improve the next study</h2>
+<p class="lead"><strong>Each proposal uses information Fieldwork could retain to change a specific research decision. These are development priorities for consideration.</strong></p>
+<div class="fx-list"><div><span class="fx-idx">01</span><h3>Define repeat purchase once</h3><p>If the founder means a second self-funded order within 30 days, flag any brief that treats weekly consumption as repeat buying.</p></div>
+<div><span class="fx-idx">02</span><h3>Turn missing facts into screening questions</h3><p>A Bengaluru work address says little about office attendance or pantry access. Ask what a profile cannot establish before assigning a group.</p></div>
+<div><span class="fx-idx">03</span><h3>Compare recruitment sources</h3><p>Track replies, eligibility and usable interviews by source. If one channel mainly attracts people who get free snacks, recruit the missing group elsewhere.</p></div>
+<div><span class="fx-idx">04</span><h3>Clarify apparent contradictions</h3><p>“I never buy them” and “I ordered on Blinkit” could both be true. Ask who placed the order, who ate the bars and who ultimately paid.</p></div>
+<div><span class="fx-idx">05</span><h3>Capture explanations outside the original brief</h3><p>“I pack them for my daughter” reveals a different buyer and eater. Save the quote and check other interviews for the same pattern.</p></div>
+<div><span class="fx-idx">06</span><h3>Make the research director justify the next batch</h3><p>Give it the evidence, gaps and remaining interview budget. Ask which two groups would best distinguish competing explanations and why.</p></div>
+<div><span class="fx-idx">07</span><h3>Find someone who could disprove the theory</h3><p>If free bars seem to replace purchases, find a person with a stocked pantry who still buys a box every week. Weekend training may explain why.</p></div>
+<div><span class="fx-idx">08</span><h3>Remember which questions produced useful answers</h3><p>Compare “Is it expensive?” with “What did you buy instead, and what did it cost?” Reuse prompts that consistently uncover a concrete choice.</p></div>
+<div><span class="fx-idx">09</span><h3>Connect studies through shared behaviour</h3><p>When a coffee brand asks about office consumption, retrieve the protein bar study. Carry over the question of who pays and test it with coffee buyers.</p></div>
+<div><span class="fx-idx">10</span><h3>Explain what changed after each batch</h3><p>Show the earlier belief, the evidence that changed it, the strongest exception and the next question. Explain why the missing group is worth interviewing.</p></div></div>
+<div class="fx-bottom"><span>FOUNDER’S NOTE &nbsp; / &nbsp; RESEARCH INTELLIGENCE</span><span>02 &nbsp; / &nbsp; 03</span></div>
+</section>
+<hr class="fx-gap">
+<section id="priorities" class="fx-page">
+<div class="fx-top"><span class="fx-logo">FIELDWORK</span><span>03 &nbsp; / &nbsp; BUILD PRIORITIES</span></div>
+<h2>What I’d build first</h2>
+<p class="lead"><strong>Start with the research director. Give it a way to trace a claim to an interview, propose a better comparison and learn whether that comparison helped.</strong></p>
+<h3 class="fx-tag">THREE PRIORITIES, IN ORDER</h3>
+<div class="fx-list fx-priorities"><div><span class="fx-idx">01</span><span class="fx-ref">IDEAS &nbsp; 02 + 05</span><h3>Keep the evidence with each claim</h3><p>Store the exact question, reply, source and remaining uncertainty together. Two reviews in the demo quoted the same person. Count that person once.</p></div>
+<div><span class="fx-idx">02</span><span class="fx-ref">IDEAS &nbsp; 06 + 07</span><h3>Choose a comparison that could change our minds</h3><p>Ask for two competing explanations, a group that could distinguish them and a neutral question. Let the founder review the proposed change before recruiting.</p></div>
+<div><span class="fx-idx">03</span><span class="fx-ref">IDEAS &nbsp; 09 + 10</span><h3>Reuse the question across studies</h3><p>Today, brand notes carry forward and shared words suggest related studies. A linked draft gets the prior question and summary but starts with zero responses. Next, retrieve relevant patterns and their exceptions across categories.</p></div></div>
+<h3 class="fx-tag">A TEST FOR THE RESEARCH DIRECTOR</h3>
+<h3 class="fx-feature">Same coffee. Different reasons to order.</h3>
+<p>Give the director two sets of interviews with similar products, prices and cities. Change only the payment arrangement. Look for a different next question in each case.</p>
+<div class="fx-compare">
+<div class="fx-scenario"><b>The employer pays</b>Compare employer-funded and self-paid occasions for the same person.<em>“What did you order the last time you had to pay for it yourself?”</em></div>
+<div class="fx-scenario"><b>Colleagues split delivery</b>Compare group orders with solo orders where one person covers the full fee.<em>“What did you do the last time nobody else was ordering?”</em></div>
+</div>
+<p>The director passes if it proposes distinct comparisons and cites the replies that justify each one. Repeating the pantry question in both cases would expose a scripted response.</p>
+<p><strong>The potential moat is a record of which research decisions paid off. Save what changed, why it changed and whether later interviews resolved the uncertainty.</strong></p>
+<div class="fx-bottom"><span>FOUNDER’S NOTE &nbsp; / &nbsp; RESEARCH INTELLIGENCE</span><span>03 &nbsp; / &nbsp; 03</span></div>
+</section>
+  <!-- CONTENT END -->
+</main>
+</body>
+</html>

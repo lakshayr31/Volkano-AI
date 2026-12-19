@@ -21,3 +21,35 @@ For a new prompt try “Why do Pune cyclists buy helmets in stores instead of or
 The local, unencrypted `data/fieldwork.csv` holds append-only events, including prompts, profiles, answers, edits and decisions. Avoid sensitive information. Codex receives the research brief and brand context for design, and selected answer excerpts for analysis. Preview answers are unsaved. The server binds to loopback only. This is a single-user demo.
 
 Use `python3 server.py --empty --csv data/blank.csv --port 8766` for a separate blank workspace. Run `python3 -m unittest discover -s tests -v` for disposable integration checks. Tests use provider fixtures.
+
+## Find and screen new people
+
+Open **Audience** and choose a search strategy. Codex proposes three routes for each brief. If its output is incomplete or the CLI is offline, local rules generate the suggestions. The active card shows the reason for searching, a professional signal, a screening question and an editable query.
+
+- **Core audience** starts with relevant roles and cities in India.
+- **Category interest** uses professional profile terms as a proxy. This version does not search social posts.
+- **Comparison** varies an observable attribute, such as employer size, to test an alternative explanation.
+
+Each **Search Crustdata** click runs only the selected query. The default is one profile. Use search history and the strategy filter to compare sources. Results accumulate by person ID in each study. A prospect can match several searches without counting as an interview.
+
+Select a profile to propose a cohort or request [People Enrichment](https://docs.crustdata.com/person-docs/enrichment/reference). Confirm one person at a time. An older profile without a professional URL needs one extra ID lookup, disclosed before confirmation. Both calls may use credits. Fieldwork caches matched and unmatched results across studies in this workspace. An interrupted request can still incur a charge. Check provider usage before retrying.
+
+The profile shows available professional summaries, employment, education and skills. **Proposed cohorts** counts known and missing fields. It flags an employer, title or current industry when it accounts for at least 60% of at least three known values in a group. This is a recruitment prompt, not a population estimate. Ask respondents to self-report age, income, eligibility and actual purchases.
+
+## Change recruitment after a batch
+
+In **Live → Reviews**, open **Next cohort** on a supported finding. The source interview, proposed screener and two searches are linked. For example, free office snacks prompt a question about who paid. A volunteer review can request a single profile after confirmation. Simulation reviews show rehearsal suggestions only. The researcher chooses whether to change the next round.
+
+## Tutorial and design notes
+
+Run `python3 tutorial.py` from the repository root, then open [the tutorial](docs/tutorial.html) locally. First launch generates a separate fictional rehearsal and blank six-person pilot on port 8770. Later launches keep your local tutorial progress. No CSVs or credentials are included in Git.
+
+- [How Fieldwork uses context, three pages](docs/ai-context.pdf) · [HTML](docs/ai-context.html) · [Extended version](docs/ai-context-detailed.html)
+- [V1 brief](docs/v1-brief.html) · [Implementation plan](docs/v1-plan.html)
+- [Agency concept](docs/research-agency.html) · [India recruitment options](docs/india-recruitment.html)
+
+The planning documents describe early alternatives. The sections above describe the working app.
+
+## V2 roadmap
+
+Before designing the survey, use `/web/search/live` to collect public discussions, competitor reviews and category complaints. Ask Codex to suggest hypotheses and questions with source links. Keep published commentary separate from interview evidence. This step is planned and makes no requests today.

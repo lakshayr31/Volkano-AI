@@ -208,6 +208,83 @@ class TestIntegration(unittest.TestCase):
         self.assertNotIn("TEST_ONLY_NO_NETWORK", self.path.read_text(encoding="utf-8"))
         self.replay()
 
+    def test_strategies_preserve_design_and_match_history(self):
+        sid, _ = self.act("create", prompt="Why do people buy protein bars in Bengaluru?")
+        self.act("connect", key="TEST_ONLY_NO_NETWORK")
+        first = self.view(sid)
+        self.assertEqual([x["id"] for x in first["strategies"]], ["baseline", "interest", "comparison"])
+        person = dict(id="cd-123", name="Fixture", cohort="Unscreened")
+        with patch("providers.discover", side_effect=[[person], [person], []]) as search:
+            with self.assertRaises(ValueError):
+                self.act("discover", sid, strategy="missing")
+            for name in ("baseline", "interest", "comparison"):
+                self.act("discover", sid, strategy=name, query=f"Edited {name}")
+            self.assertEqual(search.call_count, 3)
+        current = self.view(sid)
+        self.assertEqual(current["query"], first["query"])
+        self.assertEqual(len(current["profiles"]), 1)
+        self.assertEqual(
+            [m["strategy"] for m in current["profiles"][0]["matches"]], ["baseline", "interest"]
+        )
+        self.assertEqual([r["added"] for r in current["discoveryRuns"]], [1, 0, 0])
+        self.assertEqual(current["sessions"], [])
+        self.replay()
+
+    def test_batch_search_requires_exact_volunteer_source(self):
+        sid = self.create()
+        self.act("connect", key="TEST_ONLY_NO_NETWORK")
+        self.act("advance", sid)
+        self.interview(sid)
+        self.interview(sid)
+        by_mode = {d["mode"]: d for d in self.view(sid)["decisions"]}
+        decision = by_mode["live"]
+        query = decision["proposal"]["queries"][0]["query"]
+        args = dict(strategy="batch", query=query, decision=decision["pid"], option=0)
+        with patch("providers.discover", return_value=[dict(id="cd-789", name="Fixture")]) as search:
+            for bad in [
+                dict(decision=by_mode["sim"]["pid"]),
+                dict(query="Replaced"),
+                dict(option=-1),
+                dict(limit=2),
+            ]:
+                with self.assertRaises(ValueError):
+                    self.act("discover", sid, **{**args, **bad})
+            search.assert_not_called()
+            self.act("discover", sid, **args)
+            search.assert_called_once_with("TEST_ONLY_NO_NETWORK", query, 1, ["Bengaluru"])
+        current = self.view(sid)
+        match = current["profiles"][0]["matches"][0]
+        self.assertEqual(match["decision"], decision["pid"])
+        self.assertNotIn(decision["quote"], str(match))
+        self.assertEqual(current["stats"]["live"]["usable"], 2)
+        self.replay()
+
+    def test_codex_proposals_survive_search_during_design_then_refresh_on_edit(self):
+        sid, _ = self.act("create", prompt="How are protein bars used in Bengaluru?")
+        self.act("connect", key="TEST_ONLY_NO_NETWORK")
+        original = self.view(sid)
+        paths = original["strategies"]
+        paths[0]["title"] = "Office architects"
+        paths[0]["query"] = "Architects in Bengaluru"
+        groups = original["cohorts"]
+        groups[0]["name"] = "Updated group"
+
+        def generate(*args):
+            self.act("discover", sid, strategy="baseline")
+            return dict(text="Ready", query="Professionals", strategies=paths, cohorts=groups)
+
+        with (
+            patch("providers.discover", return_value=[dict(id="cd-1")]),
+            patch("providers.codex", side_effect=generate),
+        ):
+            self.act("assist", sid, task="audience", text="Compare office architects")
+        after = self.view(sid)
+        self.assertEqual(after["strategies"][0]["title"], "Office architects")
+        self.assertEqual(after["profiles"][0]["id"], "cd-1")
+        self.act("save", sid, patch={"geo": {"Pune": 100}})
+        self.assertIn("Pune", self.view(sid)["strategies"][0]["query"])
+        self.replay()
+
     def test_http_state_and_validation(self):
         try:
             httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)

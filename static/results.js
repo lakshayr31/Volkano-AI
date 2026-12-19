@@ -89,6 +89,62 @@ function claims(m,showLimit=false) {
     ${rows.map((h,i)=>button(`<span class="rw-hyp">${e(h.name)}<small>${h.ids.length} / ${m.usable} coded</small></span><strong>${h.support}</strong><strong>${h.against}</strong><strong>${h.mixed}</strong>`,'claim','rw-claim',i)).join('')}</div>
     <div class="rw-h">${badge('Descriptive only')}<span class="muted">${source()==='sim'?'Fictional interviews':'Volunteer interviews'}</span></div>${showLimit?'<small class="muted">'+sampleLimit()+'</small>':''}`
 }
+// Preserve the expanded comparison when live polling redraws the review.
+const openComparisons = new Set()
+function nextCohort(d) {
+  if(!d.proposal||source()!==d.mode)return ''
+  const live=d.mode==='live', connected=live&&window.F.state?.crust
+  const id=JSON.stringify([contextId,d.mode,d.pid,d.theme])
+  const queries=d.proposal.queries.map((q,index)=>`<section class="rw-query">
+    <strong>${e(q.title)}</strong><p class="rw-query-text">${e(q.query)}</p>
+    <p class="muted">${e(q.rationale)}</p>
+    <div class="rw-h rw-screen">${button(icon('copy',14)+' Copy query','copy-query','small',q.query)}
+     ${connected?button(icon('search',14)+' Find one profile','review-search','small',JSON.stringify([d.pid,d.theme,index])):''}</div>
+    </section>`).join('')
+  return `<details class="rw-cohort" data-comparison="${e(id)}" ${openComparisons.has(id)?'open':''}>
+    <summary>Next cohort ${live?'':badge('Rehearsal only','rw-gold')}</summary>
+    <div class="rw-screener"><b>Suggested screening question</b><p>${e(d.proposal.screen)}</p></div>
+    ${queries}
+    ${live?`<div class="rw-h rw-screen">${connected?'':'<button type="button" data-w="connect" class="btn small">Connect Crustdata</button>'}
+      ${link('View audience '+icon('arrow-right',14),'audience/'+contextId,'small')}</div>`:''}
+  </details>`
+}
+
+function reviewSearch(s,value) {
+  const f=window.F
+  if(source()!=='live'||!f.state.crust)return
+  const [pid,theme,option]=JSON.parse(value)
+  const decision=available(s.decisions,'live').find(d=>d.pid===pid&&d.theme===theme)
+  const query=decision?.proposal?.queries[option]?.query
+  if(!query)return
+  f.modal(`<div class="rw-details">
+    <h2>Search for one profile?</h2>
+    <p class="rw-why">${e(query)}</p>
+    <p>This search sends the professional criteria above to Crustdata and may use credits. It adds any new match to your audience for screening. No invitation is sent.</p>
+    <div class="rw-h"><button type="button" class="btn" id="rw-cancel">Cancel</button>
+      <button type="button" class="btn primary" id="rw-confirm">Search Crustdata</button></div>
+    <p role="alert" id="rw-search-error"></p>
+  </div>`)
+  const confirm=document.querySelector('#rw-confirm'), cancel=document.querySelector('#rw-cancel')
+  const error=document.querySelector('#rw-search-error')
+  cancel.onclick=f.close
+  confirm.onclick=()=>safeDo(confirm,async()=>{
+    if(source()!=='live'||f.id!==s.id)return
+    error.textContent=''
+    cancel.disabled=true
+    try {
+      const {result}=await f.act('discover',s.id,{strategy:'batch',decision:pid,option,query,limit:1})
+      if(!confirm.isConnected||!confirm.closest('dialog[open]'))return
+      const heading=result.added?'One profile added':result.count?'Already in your audience':'No match found'
+      f.modal(`<div class="rw-details"><h2>${heading}</h2>
+        <p>${result.count?'Check eligibility with the suggested screening question.':'Try the other comparison or review your audience criteria.'}</p>
+        ${link('View audience '+icon('arrow-right'),'audience/'+s.id,'primary')}</div>`)
+    } catch(err) {
+      error.textContent=err.message
+      cancel.disabled=false
+    }
+  })
+}
 function decision(d) {
   return `<article class="rw-decision">
    <div class="rw-h"><span class="eyebrow">${icon('sparkles')} Director review</span><span class="rw-fill"></span><small>${time(d.time)} IST</small></div>
@@ -98,6 +154,7 @@ function decision(d) {
    ${d.before||d.after?`<div class="rw-diff"><div><small>Before</small>${e(d.before)}</div>${icon('arrow-right')}<div><small>Next</small>${e(d.after)}</div></div>`:''}
    ${d.probe?`<p><b>New probe</b> &nbsp;${e(d.probe)}</p>`:''}
    ${d.pid?button('Source interview '+icon('arrow-right'),'person','small',d.pid):''}
+   ${nextCohort(d)}
    </article>`
 }
 function references(s,text) {
@@ -337,6 +394,18 @@ async function click(target,s,state) {
   if(key==='tab') ui.tab=v
   if(key==='more')ui.limit+=10
   if(key==='print')return window.print()
+  if(key==='copy-query') {
+    try {
+      await navigator.clipboard.writeText(v)
+      f.toast('Query copied')
+    } catch {
+      const text=target.closest('.rw-query').querySelector('.rw-query-text')
+      window.getSelection()?.selectAllChildren(text)
+      f.toast('Query selected. Use your device’s copy command.')
+    }
+    return
+  }
+  if(key==='review-search')return reviewSearch(s,v)
   if(key==='person')return f.modal(participant(s,v))
   if(key==='metric')return sourceList(s,s.stats[source()].metricIds[v],v[0].toUpperCase()+v.slice(1))
   if(key==='claim') {
@@ -432,6 +501,12 @@ export function bindResults(state,s) {
       f.render()
     },{signal})
   }
+  document.querySelectorAll('[data-comparison]').forEach(el=>{
+    el.addEventListener('toggle',()=>{
+      if(el.open)openComparisons.add(el.dataset.comparison)
+      else openComparisons.delete(el.dataset.comparison)
+    },{signal})
+  })
   document.querySelector('.rw-filter')?.addEventListener('change',ev=>{
     studyUI(s).filter=ev.target.value
     studyUI(s).limit=7

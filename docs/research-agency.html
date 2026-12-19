@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<title>What did they buy next? | D2C research agency</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --panel: #ffffff;
+    --ink: #1a1a1a;
+    --ink-soft: #555;
+    --rule: #e5e3dd;
+    --accent: #c25e1a;
+    --accent-soft: #fde9d7;
+    --highlight: #fff3a8;
+    --highlight-active: #ffd54a;
+    --code-bg: #f3f0e8;
+    --shadow: 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; font-size: 15px; line-height: 1.55; }
+  body { min-height: 100vh; transition: padding-right 0.15s ease; }
+  body.sidebar-open { padding-right: 360px; }
+  main {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 80px 56px 120px 96px; /* extra left padding for gutter */
+  }
+  /* Sidebar overlays the right edge as a fixed panel — never shifts content. */
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 0 0 12px; letter-spacing: -0.005em; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  p { margin: 0 0 12px; }
+  p.lead { font-size: 16px; }
+  p.lead strong { font-weight: 600; }
+  p.summary { color: var(--ink-soft); margin-bottom: 24px; }
+  hr { border: none; border-top: 1px solid var(--rule); margin: 40px 0; }
+  section { scroll-margin-top: 60px; }
+  nav.toc { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 20px 24px; margin-bottom: 40px; }
+  nav.toc h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 8px; }
+  nav.toc ol { margin: 0; padding-left: 20px; }
+  nav.toc li { margin: 4px 0; }
+  nav.toc a { color: var(--ink); text-decoration: none; }
+  nav.toc a:hover { color: var(--accent); }
+  details { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; margin: 12px 0; }
+  details[open] { padding-bottom: 16px; }
+  details > summary { cursor: pointer; font-weight: 500; color: var(--ink-soft); user-select: none; }
+  details > summary:hover { color: var(--accent); }
+  details > *:not(summary) { margin-top: 12px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.92em; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; }
+  pre code { background: transparent; padding: 0; display: block; }
+  pre .code-line { display: block; min-height: 1.55em; padding-left: 2px; border-radius: 2px; }
+  pre .code-line:hover { background: rgba(0,0,0,0.04); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-weight: 600; color: var(--ink-soft); font-size: 13px; }
+  blockquote { margin: 12px 0; padding: 8px 16px; border-left: 3px solid var(--rule); color: var(--ink-soft); }
+
+  /* Header bar */
+  header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(250,250,247,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
+  header.bar button { font-family: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
+  header.bar button:hover { border-color: var(--accent); color: var(--accent); }
+  header.bar button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  header.bar button.primary:hover { background: #a44d12; color: white; }
+
+  /* Per-block gutter button */
+  .commentable { position: relative; }
+  .commentable > .add-line-comment {
+    position: absolute;
+    left: -34px;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.12s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: inherit;
+    z-index: 10;
+  }
+  .commentable:hover > .add-line-comment { opacity: 1; }
+  .commentable > .add-line-comment:hover { background: var(--accent); color: white; border-color: var(--accent); }
+  /* Once a line has a block comment, hide the + so the badge has the gutter slot to itself. */
+  .commentable.has-block-comment > .add-line-comment { display: none; }
+  /* Smaller offset for code lines (they live inside pre's padding) */
+  pre .commentable > .add-line-comment { left: -28px; width: 18px; height: 18px; font-size: 12px; top: 0; }
+  li.commentable > .add-line-comment { left: -50px; }
+
+  /* Comment highlight (selection comments) */
+  .commented { background: var(--highlight); cursor: pointer; padding: 1px 2px; border-radius: 2px; position: relative; }
+  .commented:hover, .commented.active { background: var(--highlight-active); }
+  .commented .marker { position: absolute; top: -10px; right: -8px; background: var(--accent); color: white; font-size: 10px; line-height: 14px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-weight: 600; }
+
+  /* Block-comment indicator (small left-edge stripe + badge) */
+  .has-block-comment { box-shadow: inset 3px 0 0 var(--accent); padding-left: 6px; }
+  .has-block-comment .block-badge { position: absolute; left: -34px; top: 0; width: 22px; height: 22px; background: var(--accent); color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
+  li.commentable.has-block-comment .block-badge { left: -50px; }
+  pre .commentable.has-block-comment .block-badge { left: -28px; width: 18px; height: 18px; font-size: 10px; }
+
+  /* Selection toolbar */
+  #selection-toolbar { position: absolute; background: var(--ink); color: white; padding: 4px 6px; border-radius: 4px; box-shadow: var(--shadow); display: none; z-index: 200; }
+  #selection-toolbar button { background: transparent; color: white; border: none; font-family: inherit; font-size: 13px; cursor: pointer; padding: 2px 8px; }
+  #selection-toolbar button:hover { color: var(--highlight); }
+
+  /* Compose popup */
+  #compose { position: absolute; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; box-shadow: var(--shadow); width: 340px; display: none; z-index: 250; }
+  #compose textarea { width: 100%; min-height: 70px; font-family: inherit; font-size: 14px; padding: 8px; border: 1px solid var(--rule); border-radius: 4px; resize: vertical; }
+  #compose .quote { font-size: 12px; color: var(--ink-soft); margin-bottom: 8px; max-height: 56px; overflow: hidden; line-height: 1.3; }
+  #compose .actions { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+  #compose button { font-family: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; }
+  #compose button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+
+  /* Sidebar */
+  aside.sidebar { position: fixed; top: 44px; right: 0; bottom: 0; width: 360px; background: var(--panel); border-left: 1px solid var(--rule); overflow-y: auto; padding: 20px; display: none; }
+  body.sidebar-open aside.sidebar { display: block; }
+  aside.sidebar h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 16px; margin-top: 0; }
+  .comment-item { background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; margin-bottom: 12px; cursor: pointer; }
+  .comment-item:hover { border-color: var(--accent); }
+  .comment-item .meta { font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .comment-item .quote { font-size: 12px; color: var(--ink-soft); background: var(--highlight); padding: 4px 6px; border-radius: 3px; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .comment-item.block-comment .quote { background: var(--accent-soft); }
+  .comment-item .body { font-size: 13px; white-space: pre-wrap; }
+  .comment-item .row { display: flex; gap: 6px; margin-top: 8px; }
+  .comment-item button { font-family: inherit; font-size: 11px; padding: 2px 8px; border: 1px solid var(--rule); background: transparent; border-radius: 3px; cursor: pointer; color: var(--ink-soft); }
+  .comment-item button:hover { color: var(--accent); border-color: var(--accent); }
+  .empty { color: var(--ink-soft); font-size: 13px; }
+</style>
+<style>@media(max-width:700px){main{padding:22px 16px}table{display:block;overflow:auto}}</style>
+</head>
+<body>
+<main>
+  <!-- CONTENT START -->
+  <h1>What did they buy next?</h1>
+  <p class="summary">An AI-first research agency for Indian D2C brands · 10 parallel studies · 100 real people per study · A worked example using The Whole Truth</p>
+  <nav class="toc">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#offer">The decision a founder would pay for</a></li>
+      <li><a href="#clues">What real shoppers are saying</a></li>
+      <li><a href="#portfolio">Ten studies that could run together</a></li>
+      <li><a href="#calls">How one answer changes the next call</a></li>
+      <li><a href="#outcome">What lands on the founder’s desk</a></li>
+      <li><a href="#precedents">What other companies already do</a></li>
+      <li><a href="#next-steps">The first paid engagement</a></li>
+    </ol>
+  </nav>
+  <section id="offer">
+    <h2>The decision a founder would pay for</h2>
+    <p class="lead"><strong>A founder is about to discount the second order. Can we find out who actually needs a discount before they give margin away?</strong></p>
+    <p>Start with an Indian food brand that sells trial packs on its own site and individual products on quick commerce. The founder sees one order. The customer might be halfway through the box, buying singles on Blinkit, or back to eating a banana at work. Each story calls for a different decision.</p>
+    <p>I’d sell a managed research service to the founder or head of retention. They bring a decision, a deadline and the options they can act on. Your team finds the people, runs the fieldwork, makes a recommendation and stays to measure the result.</p>
+    <p>The most valuable asset over time could be a panel of people who agree to come back. Ask what they expect when the box arrives, see what is left a week later, then find out what they actually paid for next. You can catch the moment when enthusiasm turns into a habit or fades away.</p>
+  </section>
+  <hr>
+  <section id="clues">
+    <h2>What real shoppers are saying</h2>
+    <p class="lead"><strong>The Whole Truth already sells a way to choose your own flavours. The interesting question is whether trial buyers find it when they need it.</strong></p>
+    <p>This is independent desk research. I reviewed public listings, review excerpts and discussions. I have no internal sales data for this brand and conducted no interviews. The proposed studies below would test the explanations.</p>
+    <table>
+      <thead><tr><th>Public evidence</th><th>Question it raises</th></tr></thead>
+      <tbody>
+        <tr><td>On the <a href="https://thewholetruthfoods.com/products/all-in-one-box-of-6-protein-bars/reviews">assorted eight-bar box</a>, a reviewer valued discovering favourites but found the box expensive. Another disliked some flavours.</td><td>When someone says “expensive,” are they counting the bars they actually enjoyed?</td></tr>
+        <tr><td>The brand lists <a href="https://thewholetruthfoods.com/categories/protein-bars">customisable boxes</a>, including a <a href="https://thewholetruthfoods.com/products/personalised-box-pack-of-15-protein-bars">15-bar option</a>.</td><td>Can someone reorder just their favourites unaided? At what point do they give up?</td></tr>
+        <tr><td>Blinkit lists both a <a href="https://blinkit.com/prn/the-whole-truth-choco-variety-protein-bar-box-pack-of-6-brand-offer/prid/445405">variety pack</a> and a <a href="https://blinkit.com/prn/the-whole-truth-20-g-protein-bar-double-cocoa/prid/503417">single Double Cocoa bar</a>. These are different formats and availability can vary.</td><td>Did the customer switch brands, channels, pack sizes or all three?</td></tr>
+        <tr><td>In <a href="https://www.reddit.com/r/Fitness_India/comments/1lj40co/">one fitness discussion</a>, a shopper compared the bars with homemade alternatives. A <a href="https://www.reddit.com/r/SnacksIndia/comments/1u4pryi/review_of_all_the_protein_bars_i_tried/">snack reviewer</a> weighed ingredients, taste and protein value differently.</td><td>Was the buyer choosing between two bars, a homemade snack and a shake? Which comparison did they actually make?</td></tr>
+      </tbody>
+    </table>
+    <p>These sources are useful for finding rival explanations. They cannot tell us how common any explanation is. A public post also gives us no permission to call its author.</p>
+  </section>
+  <hr>
+  <section id="portfolio">
+    <h2>Ten studies that could run together</h2>
+    <p class="lead"><strong>Give each team one decision, 100 completed conversations and a clear statement of what would change its mind.</strong></p>
+    <p>These are proposed recruitment targets for 1,000 distinct adults. Each person takes one primary call. Some participants also agree to a demonstration, a diary or a follow-up. The questions below are prompts for real people, with the decision in the last column.</p>
+    <h3>Where did repeat demand go?</h3>
+    <table>
+      <thead><tr><th>Study and participants</th><th>Ask or observe</th><th>Decision</th></tr></thead>
+      <tbody>
+        <tr><td><strong>1 · Missing reorders</strong><br>100 first-time box buyers past the usual reorder window with no second site order</td><td>“Walk me through the next time you wanted a snack like that. What did you end up getting, and where?” Offer an optional redacted receipt check.</td><td>Retention separates people who changed channels, switched products, still have stock or stopped buying. Pick a group for the next test.</td></tr>
+        <tr><td><strong>2 · Leftovers</strong><br>100 recent assortment buyers</td><td>“Which wrapper went first? What’s still in the box?” Ask for two dated photos over a week and who ate each bar.</td><td>Product sees which flavours are consistently left, adjusted for the original mix. Test a different assortment if the pattern repeats.</td></tr>
+        <tr><td><strong>3 · Reorder difficulty</strong><br>100 buyers who already know their favourites</td><td>“Show me how you’d get those flavours again.” Randomly assign 50 to the usual shop and 50 to a direct box-builder link. Watch where they stop.</td><td>E-commerce compares unaided task completion, time and errors. Decide whether to test a shortcut with live orders.</td></tr>
+      </tbody>
+    </table>
+    <h3>What gets someone to choose us?</h3>
+    <table>
+      <thead><tr><th>Study and participants</th><th>Ask or observe</th><th>Decision</th></tr></thead>
+      <tbody>
+        <tr><td><strong>4 · Lost sale</strong><br>100 recent category shoppers who considered the brand and bought something else</td><td>“Show me what won. What was the last thing you checked before paying?” Recruit independently, including rival-brand buyers.</td><td>Growth learns whether to change the comparison, supply missing proof or leave price alone.</td></tr>
+        <tr><td><strong>5 · Price versus commitment</strong><br>100 shoppers who left a box in their basket</td><td>“What did you spend instead?” Then randomly show half a smaller pack at the same unit price and half the original pack. Allow either group to walk away.</td><td>Merchandising decides whether a smaller upfront spend merits a live test. Measure margin after fulfilment.</td></tr>
+        <tr><td><strong>6 · Creator credibility</strong><br>100 potential first-time buyers</td><td>Randomly show 50 a short creator demo and 50 the same message delivered as a pitch. “What do you remember? What would you check?”</td><td>Brand chooses a creative brief based on accurate recall and credibility. Validate with first-order contribution.</td></tr>
+        <tr><td><strong>7 · The real competition</strong><br>100 people who regularly snack at work</td><td>“Take me back to the last afternoon you got hungry at work. What was within reach? Who paid?” Ask them to show their snack drawer if comfortable.</td><td>Sales decides whether to test office pantry stocking, desk multipacks or neither. Track paid replenishment.</td></tr>
+      </tbody>
+    </table>
+    <h3>What should we make or fix?</h3>
+    <table>
+      <thead><tr><th>Study and participants</th><th>Ask or observe</th><th>Decision</th></tr></thead>
+      <tbody>
+        <tr><td><strong>8 · Blind taste test</strong><br>100 screened category buyers</td><td>Send two coded samples with ingredients and allergen information. Randomise tasting order. “What would you finish?” Follow up on what they actually ate.</td><td>Product chooses a recipe for a small production run or keeps the original. Check preference by serving order.</td></tr>
+        <tr><td><strong>9 · Delivery or recipe?</strong><br>50 texture complainants and 50 buyers of the same item without a complaint, matched on batch where possible</td><td>“What did it look like when you opened it? Where did you keep it?” With permission, compare wrapper codes, route and delivery times.</td><td>Quality decides where to inspect. Escalate safety concerns immediately. Estimate incident rates using all shipments, never this selected split.</td></tr>
+        <tr><td><strong>10 · Out of stock</strong><br>100 quick-commerce shoppers who recently couldn’t find their preferred bar</td><td>“What did you type? What did you do next?” Reconstruct the basket and check local availability where possible.</td><td>The channel lead sees which alternatives keep the sale within the brand. Test replenishment priorities in comparable locations.</td></tr>
+      </tbody>
+    </table>
+    <p>Studies 3, 5 and 6 randomise exposure. Study 8 randomises order. The others investigate behaviour. Calling them all experiments would overstate what the answers establish.</p>
+  </section>
+  <hr>
+  <section id="calls">
+    <h2>How one answer changes the next call</h2>
+    <p class="lead"><strong>The agent should decide which uncertainty to investigate next, including when to stop asking questions and watch someone do something.</strong></p>
+    <p>Give it a budget, a decision date, approved audiences and a short set of questions everyone gets. Personalise the follow-ups. Keep the initial question neutral so a theory from Reddit never gets planted in the customer’s answer.</p>
+    <h3>A sample call for study 1</h3>
+    <p>After disclosure and consent, start with “Who ended up eating the bars? Take me through what happened to the box.” Then ask about the next snack purchase, the channel, and what remains. The replies below are hypothetical branches.</p>
+    <table>
+      <thead><tr><th>If the buyer says…</th><th>Ask next</th><th>What the agent does</th></tr></thead>
+      <tbody>
+        <tr><td>“It was expensive.”</td><td>“What were you comparing it with? How many of the bars did you finish yourself?”</td><td>Distinguish price per bar, total spend and waste. Look for the same language among people who paid full price again.</td></tr>
+        <tr><td>“I just get one at work.”</td><td>“Where did that one come from? Who chose it and paid for it?”</td><td>Separate a paid single from a free office snack. Send the question about who pays to study 7.</td></tr>
+        <tr><td>“I ordered it again.”</td><td>“Can you walk me through that order?”</td><td>Check channel and SKU, then distinguish self-report from receipt evidence. Flag possible duplicate accounts before concluding the channel changed.</td></tr>
+        <tr><td>“My partner ate them.”</td><td>“How did you decide what to get for them?”</td><td>Keep the buyer’s evidence about selection. Invite the eater to opt in separately for taste research.</td></tr>
+      </tbody>
+    </table>
+    <h3>What makes the ten studies work together</h3>
+    <p>Suppose the “too expensive” group describes throwing away bars. The agent checks whether the diary study shows those flavours left behind. If diaries show empty boxes, it asks who finished them. A household can finish every bar even when the purchaser disliked half the box.</p>
+    <p>If a new explanation emerges mid-study, the agent logs when the probe changed, asks permission to call earlier participants back and reports a separate denominator. It can recruit people likely to disprove the story in a separate follow-up sample. It keeps the original comparison groups intact.</p>
+
+    <details>
+      <summary>Practical fieldwork for 1,000 real conversations</summary>
+      <p><strong>Recruit.</strong> Use brand-approved invitations to eligible customers who can opt in, plus an independent panel for non-buyers, competitor customers and quick-commerce shoppers. Offer the respondent’s preferred language, a scheduled call or a human interview. Disclose AI use and ask separately about recording and follow-up. Honour opt-outs across studies.</p>
+      <p><strong>Budget.</strong> Track invitations, eligible people, starts, completions and usable interviews for each group. At a hypothetical 20% usable completion rate, 100 conversations require 500 invitations. Measure this for each audience before promising a deadline. Product shipping and diaries have their own timelines.</p>
+      <p><strong>Human contact.</strong> Have a researcher lead the first few calls in each new audience, listen to a sample across languages, audit contradictions and host a small live session with the founder. Start that session with private answers before discussion. Invite dissenters as well as fans. Keep customer support and sales offers separate from interviews.</p>
+      <p><strong>Quality.</strong> Deduplicate across studies, check incentives and eligibility, compare respondents with the invited group, and record unknowns. Preserve the original wording beside translations. Let participants redact receipts. Restrict recording access, agree on deletion dates and use clips only within consent.</p>
+      <p><strong>Limits.</strong> With 50 people per arm, even ideal independent random samples around a 50% response can have roughly ±20 percentage points of uncertainty on the difference at 95% confidence. Small gaps are inconclusive. Agree on one primary outcome per test, then validate promising ideas on fresh traffic sized for the smallest worthwhile change.</p>
+    </details>
+
+  </section>
+  <hr>
+  <section id="outcome">
+    <h2>What lands on the founder’s desk</h2>
+    <p class="lead"><strong>“Should I approve the discount?” deserves a recommendation, a reason to doubt it and a way to find out if it worked.</strong></p>
+    <p>Here is a conditional example. Suppose buyers can name a favourite, leave other flavours uneaten and struggle to find the custom box. The recommendation would be to test a guided reorder before offering everyone a coupon. If people reach the builder easily and stop at the minimum quantity, change the pack-size test instead.</p>
+    <h3>What the team would receive</h3>
+    <p><strong>Evidence.</strong> Show the count answering each common question, split by purchase outcome, with unknowns. Include a consented recording, an example that contradicts the main explanation, and a task recording of where buyers stop. Never count two comments by the same person as two customers.</p>
+    <p><strong>Action.</strong> The agent prepares a brief for the retention lead, drafts the messages and links, checks stock and estimates fulfilment costs. The brand approves the live change and budget. If a complaint needs help, route it separately with permission.</p>
+    <p><strong>Test.</strong> Randomly assign fresh eligible first-time buyers to the usual reorder journey, a favourites shortcut at the usual price, or the usual journey with a discount. Keep timing and contact frequency equal. Exclude research participants to avoid the calls themselves changing the result.</p>
+    <p><strong>Verdict.</strong> Compare contribution per assigned customer over a full reorder cycle, including non-buyers, after discounts, product cost, fulfilment, refunds and contact costs. Check whether the change simply pulled purchases forward. Report direct-channel results separately if marketplace sales can’t be linked. Expand the winner only if it clears the agreed margin threshold with enough evidence.</p>
+    <p><strong>Memory.</strong> Save which explanation survived, where it applied and which intervention changed behaviour. If the shortcut helps task completion but has no commercial effect, retire that recommendation for this group. The next study starts from that result.</p>
+  </section>
+  <hr>
+  <section id="precedents">
+    <h2>What other companies already do</h2>
+    <p class="lead"><strong>Fast interviewing exists. The opening I’d test is whether a brand will hire one team to carry a hard question through to a measured decision.</strong></p>
+    <p>These are company accounts and vendor case studies. They establish examples of the work, with no guarantee of the same outcomes for another brand.</p>
+    <table>
+      <thead><tr><th>Example</th><th>What to borrow</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://www.thrasio.com/resources/blog/a-big-deal-in-india-meet-bharat-kalia-the-ecommerce-entrepreneur-heading-up-thrasio-india">Lifelong, India</a></td><td>After buyers struggled to assemble a bicycle, Lifelong shipped its next version 90% assembled. A researcher could watch unboxing and time the first successful use.</td></tr>
+        <tr><td><a href="https://listenlabs.ai/case-studies/chubbies">Chubbies</a></td><td>Customers wore clothing on video so designers could locate fit problems. Research on creator content also led to guidance for influencers. The format of the evidence changed with the decision.</td></tr>
+        <tr><td><a href="https://listenlabs.ai/case-studies/simple-modern">Simple Modern</a></td><td>Listen Labs reports 120 interviews in 2.5 hours that informed whether to launch a drinkware product. Speed is already part of the market offering.</td></tr>
+        <tr><td><a href="https://www.gnani.ai/customer-stories/more-retail-store-feedback">More Retail</a> and <a href="https://inquisight.tech/consumer-brands">InquiSight</a></td><td>Gnani describes shopper feedback calls in eight languages. InquiSight offers FMCG and D2C interviews over phone, WhatsApp and video. Test existing tools before investing in a voice platform.</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <hr>
+  <section id="next-steps">
+    <h2>The first paid engagement</h2>
+    <p class="lead"><strong>Sell one decision to a brand that has the ability to act on the answer this month.</strong></p>
+    <p>Pitch a founder with a popular trial pack, a reachable customer base, enough repeat orders to compare and someone who can change the reorder journey. Ask what they’re about to spend on and what evidence would make them cancel it.</p>
+    <blockquote>Before you approve the next win-back offer, we’ll find out what your trial buyers bought next, show you the moments you lost them, and run a test of the best alternative with your team.</blockquote>
+    <p>For a smaller pilot, recruit 100 people total. Speak to 60 buyers with no recorded second website order, 20 who reordered, and 20 independent category shoppers who chose another brand. Keep the groups separate. Invite a subset back for live shopping demonstrations and a later purchase check.</p>
+    <p>Quote a fixed fee for the decision and the follow-through. Show the cost of incentives, sample delivery, recruitment, call time and human review separately. A recurring engagement earns its place when the buyer has another decision to make and will share the outcome of the last one.</p>
+    <p><strong>The test for the agency itself</strong> is whether the founder pays, gives the team access to evidence, changes or cancels an action, and commissions a second question. If the work ends with an admired report and no one owns the test, the business proposition still needs work.</p>
+  </section>
+  <!-- CONTENT END -->
+</main>
+</body>
+</html>

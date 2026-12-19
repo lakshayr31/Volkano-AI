@@ -236,6 +236,18 @@ def edit(s, patch):
         out["people"] = research.people({**s, **out})
     if s.get("scenarios") and any(k in out for k in ("questions", "cohorts", "topic")):
         out["scenarios"] = []
+    # The audience strategy depends on the brief. Recompute after a manual edit.
+    if s.get("strategies") and out.keys() & {
+        "objective",
+        "hypotheses",
+        "cohorts",
+        "topic",
+        "roles",
+        "geo",
+        "prompt",
+        "query",
+    }:
+        out["strategies"] = []
     # Searches build a cumulative shortlist. A guide edit must never discard
     # paid profile details or put a prospect in a newly defined group.
     if s.get("profiles") and "cohorts" in out:

@@ -5,6 +5,7 @@ const byId = id => document.getElementById(id)
 const all = (selector, node=document) => [...node.querySelectorAll(selector)]
 const ui = {prompt:'', status:'all', search:'', running:false, tab:'', group:'', filter:'', ignored:new Set()}
 const chatDrafts=new Map()
+const searchDrafts=new Map()
 const statuses = {draft:'Draft',running:'Running',paused:'Paused',complete:'Complete'}
 const stages = {setup:'Design',audience:'Audience',live:'Live',report:'Report'}
 const targets = {geo:'Geography',income:'Annual income',age:'Age group'}
@@ -288,24 +289,86 @@ function rosterSummary(s){
     <div class="w-gap-grid">${coverage}</div></div>`
 }
 
+// Keep each unsent search in this tab. A prospective search never patches the study design.
+function discoveryDraft(s){
+  if(!searchDrafts.has(s.id))searchDrafts.set(s.id,{queries:new Map(),limit:'1'})
+  const draft=searchDrafts.get(s.id)
+  const paths=s.strategies||[]
+  const selected=paths.find(path=>path.id===draft.selected)||paths[0]
+  const suggested=selected?.query??s.query
+  const value=draft.queries.get(selected?.id)??suggested
+  return {draft,paths,selected,suggested,value}
+}
+function searchTitle(match){
+  const title=match.title||'Custom search'
+  return match.strategy==='batch'?'Next batch · '+title:title
+}
+function searchHistory(runs,profile=false){
+  if(!runs?.length)return ''
+  const rows=[...runs].sort((a,b)=>b.time-a.time)
+  const latest=rows[0]
+  return `<details class="w-runs w-small"><summary>${profile?'Matched searches':'Search history'} · ${rows.length}${profile?'':`<span class="muted">Latest · ${esc(searchTitle(latest))} · ${esc(latest.count)} returned · ${esc(latest.added)} new</span>`}</summary>
+    ${rows.map(run=>`<div class="w-profile-item">
+      <div class="row w-between"><strong>${esc(searchTitle(run))}</strong><span class="muted">${run.time?esc(shortTime(run.time))+' IST':''}</span></div>
+      ${profile?'':`<div>${esc(run.count)} returned · ${esc(run.added)} new</div>`}
+      <div class="muted">${esc(run.query)}</div>
+      ${run.screen?`<div>Screen for eligibility · ${esc(run.screen)}</div>`:''}
+    </div>`).join('')}</details>`
+}
+function discoveryForm(s){
+  const {draft,paths,selected,suggested,value}=discoveryDraft(s)
+  return `<form class="stack" id="w-discover">
+    ${selected?`<div class="w-paths" role="group" aria-label="Search strategy">
+      ${paths.map(path=>`<button type="button" data-path="${esc(path.id)}" aria-pressed="${selected===path}">
+        <strong>${esc(path.title)}</strong><span class="muted w-small">${esc(path.rationale)}</span>
+      </button>`).join('')}
+    </div>
+    <div class="w-path-info w-small">
+      <div><strong>${selected.id==='interest'?'Profile proxy · No social posts':'Profile signal'}</strong>${esc(selected.signal)}</div>
+      <div><strong>Ask during screening</strong>${esc(selected.screen)}</div>
+    </div>`:''}
+    <div class="stack w-tight">
+      <div class="row w-between w-small">
+        <label for="w-query">${selected?esc(selected.title)+' · ':''}Profile query</label>
+        <button type="button" class="w-link" id="w-reset-query" ${value===suggested?'hidden':''}>Restore suggestion</button>
+      </div>
+      <textarea id="w-query" rows="2" name="query" aria-label="Profile query" class="input" required minlength="2" maxlength="600">${esc(value)}</textarea>
+    </div>
+    <div class="row w-between">
+      <span class="muted w-small">Professional profiles only · Uses Crustdata credits · No outreach</span>
+      <div class="row w-wrap"><label class="row w-small">Max profiles <input aria-label="Profile limit" class="input" style="width:72px" type="number" min="1" max="10" name="limit" value="${esc(draft.limit)}" required></label>
+        <button type="submit" class="btn primary" ${window.F.state.crust?'':'disabled'}>${icon('search',15)} Search Crustdata</button></div>
+    </div>
+  </form>${searchHistory(s.discoveryRuns)}`
+}
+const matchTitles=p=>[...new Set((p.matches||[]).map(searchTitle))]
+function matchFilter(s){
+  if(ui.tab!=='profiles')return ''
+  const titles=[...new Set(s.profiles.flatMap(matchTitles))]
+  if(!titles.length)return ''
+  return `<select class="input" id="w-match-filter" aria-label="Filter by search strategy"><option value="">All strategies</option>
+    ${titles.map(t=>`<option value="${esc(t)}" ${ui.match===t?'selected':''}>${esc(t)}</option>`).join('')}</select>`
+}
 function drawPool(s){
   const sim=ui.tab==='people'
   const records=s[ui.tab]
   const rows=records.filter(p=>{
+    if(!sim&&ui.match&&!matchTitles(p).includes(ui.match))return false
     const group=sim?p.cohort:proposedGroup(s,p)
     const fields=[p.id,p.name,p.role,p.city,p.company,group??'Unassigned',p.enrichment?.headline,...(p.enrichment?.skills||[])]
     return (ui.group===''||group===ui.group) && fields.join(' ').toLowerCase().includes(ui.filter.trim().toLowerCase())
   })
   if (!rows.length) return `<div class="w-empty">${records.length?'No matching profiles':sim?'No simulated participants':'No profiles yet · Run a Crustdata search'}</div>`
   return `<table><thead><tr><th>Person</th><th>Role &amp; company</th><th>City</th><th>${sim?'Income':'Proposed cohort'}</th><th>${sim?'Cohort':'Profile detail'}</th><th></th></tr></thead>
-  <tbody>${rows.map(p=>`<tr><td><button type="button" data-person="${esc(p.id)}" class="w-link">${esc(p.name||'View profile')}</button></td>
+  <tbody>${rows.map(p=>`<tr><td><button type="button" data-person="${esc(p.id)}" class="w-link">${esc(p.name||'View profile')}</button>
+    ${!sim&&p.matches?.length?`<div class="w-matches">${matchTitles(p).map(t=>tag(t)).join('')}</div>`:''}</td>
   <td>${esc(p.role||'Unknown')}<br><small class="muted">${esc(p.company)}</small></td>
   <td>${esc(p.city||'Unknown')}</td><td>${esc(sim?p.income||'Unknown':proposedGroup(s,p)??'Unassigned')}</td>
   <td>${sim?esc(p.cohort):enriched(p)?tag('Enriched','w-ready'):tag(p.enrichment?'No match':'Basic')}</td>
   <td><button type="button" data-person="${esc(p.id)}" class="w-icon" aria-label="Review profile">${icon('chevron-right')}</button></td></tr>`).join('')}</tbody></table>`
 }
 export function audience(s){
-  if(ui.audience!==s.id) Object.assign(ui,{audience:s.id,tab:s.profiles.length||!s.demo?'profiles':'people',group:'',filter:''})
+  if(ui.audience!==s.id) Object.assign(ui,{audience:s.id,tab:s.profiles.length||!s.demo?'profiles':'people',group:'',filter:'',match:''})
   const locked=s.status!=='draft'
   return `<div class="stack w-audience">
     <div class="row w-between">
@@ -315,7 +378,7 @@ export function audience(s){
     </div>
     <section class="panel stack">
       <div class="w-quotas">${Object.keys(targets).map(key=>quota(s,key)).join('')}</div>
-      <div class="muted w-small">${icon('info',14)} Recruitment targets only. Verify income, age and behaviour during screening.</div>
+      <div class="muted w-small">${icon('info',14)} Recruitment targets only. Ask participants to self-report income, age and behaviour during screening.</div>
       <div class="row w-between"><h3>Comparison groups</h3>
        ${!locked?actionButton('cohorts',icon('edit',14)+' Edit cohorts','small'):''}</div>
       <div class="w-cohorts">${s.cohorts.map((c,i)=>`<button type="button" data-group="${i}" aria-pressed="${ui.group===c.name}" title="Filter current roster">
@@ -325,18 +388,12 @@ export function audience(s){
     <section class="panel stack">
       <div class="row w-between"><h3>${icon('globe')} Crustdata search</h3>
       ${window.F.state.crust?tag('Configured','w-ready'):actionButton('connect',icon('link',14)+' Connect Crustdata','small')}</div>
-      <form class="stack" id="w-discover">
-        <textarea rows="2" name="query" aria-label="Profile query" class="input" required ${locked?'readonly':''}>${esc(s.query)}</textarea>
-        ${locked?'':`<div class="row w-between">
-          <span class="muted w-small">Professional profiles only · Uses credits · No outreach</span>
-          <div class="row"><label class="row w-small">Profiles <input aria-label="Profile limit" class="input" style="width:72px" type="number" min="1" max="10" name="limit" value="1" required></label>
-          <button class="btn" ${window.F.state.crust?'':'disabled'}>${icon('search',15)} Search Crustdata</button></div>
-        </div>`}
-      </form>
+      ${discoveryForm(s)}
     </section>
     <section class="panel stack" id="w-roster">
       <div class="row w-between"><div id="w-tabs">${poolTabs(s)}</div>
-      <input type="search" id="w-person-search" class="input" style="max-width:220px" value="${esc(ui.filter)}" placeholder="Search people or companies" aria-label="Search people"></div>
+      <div class="row w-wrap"><div id="w-match">${matchFilter(s)}</div>
+      <input type="search" id="w-person-search" class="input" style="max-width:220px" value="${esc(ui.filter)}" placeholder="Search people or companies" aria-label="Search people"></div></div>
       <div id="w-pool-hint"></div>
       <div id="w-people" class="w-people">${drawPool(s)}</div>
       <div id="w-coverage">${rosterSummary(s)}</div>
@@ -465,6 +522,7 @@ function launchDialog(s){
 function updatePool(s){
   if(ui.group&&!s.cohorts.some(c=>ui.group===c.name))ui.group=''
   byId('w-tabs').innerHTML=poolTabs(s)
+  byId('w-match').innerHTML=matchFilter(s)
   const source=ui.tab==='people'?tag('Fictional profiles only','w-amber'):
     `<span class="muted w-small">${window.F.state.enrichment?'Cumulative roster · Deduplicated by ID':'Crustdata profiles'} · Unscreened · Age, income and behaviour unverified</span>`
   byId('w-pool-hint').innerHTML=`<div class="row w-between">${source}${ui.group!==''?actionButton('clearGroup',esc(ui.group??'Unassigned')+' '+icon('x',12),'small'):''}</div>`
@@ -515,7 +573,7 @@ function showPerson(s,p,sim){
     <p>${esc([p.role,p.company,p.city].filter(Boolean).join(' · '))}</p>
     <div class="row w-wrap">${info.map(([v,k])=>`<div class="w-stat"><small>${k}</small><b>${esc(v||'Unknown')}</b></div>`).join('')}</div>
     <p class="w-note">${esc(p.reason||'Screen for eligibility before recruitment.')}</p>
-    ${sim?'':(F.state.enrichment?assign:'')+profileDetail(p)}
+    ${sim?'':searchHistory(p.matches,true)+(F.state.enrichment?assign:'')+profileDetail(p)}
     ${!sim&&F.state.enrichment&&!p.enrichment?confirmation:''}
     <div class="w-note warn" role="alert" id="w-person-error" hidden></div></div>`)
   if(sim||!F.state.enrichment)return
@@ -557,6 +615,44 @@ function showPerson(s,p,sim){
   }
 }
 
+function bindDiscovery(s,form){
+  const F=window.F
+  const {draft,selected,suggested}=discoveryDraft(s)
+  const {query,limit}=form.elements
+  const reset=byId('w-reset-query')
+  query.oninput=()=>{
+    reset.hidden=query.value===suggested
+    if(reset.hidden)draft.queries.delete(selected?.id)
+    else draft.queries.set(selected?.id,query.value)
+  }
+  reset.onclick=()=>{query.value=suggested;query.oninput();query.focus()}
+  limit.oninput=()=>{draft.limit=limit.value}
+  all('[data-path]',form).forEach(button=>{
+    button.onclick=()=>{
+      draft.selected=button.dataset.path
+      F.render()
+      byId('w-discover').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true})
+    }
+  })
+  form.onsubmit=ev=>{
+    ev.preventDefault()
+    const payload={query:query.value.trim(),limit:Number(limit.value)}
+    if(payload.query.length<2){F.toast('Enter at least two characters.');query.focus();return}
+    if(selected)payload.strategy=selected.id
+    during(ev.submitter,async()=>{
+      form.inert=true
+      try{
+        const {result}=await F.act('discover',s.id,payload)
+        const added=result.added==null?'':` · ${result.added} new`
+        F.toast(`Search returned ${result.count} profile${result.count===1?'':'s'}${added}`)
+        if(F.page!=='audience'||F.id!==s.id)return
+        Object.assign(ui,{tab:'profiles',filter:'',group:'',match:''})
+        F.render();byId('w-roster')?.scrollIntoView({block:'nearest'})
+      }finally{form.inert=false}
+    },'Searching…')
+  }
+}
+
 export function bindWorkspace(state,s){
   const F=window.F
   const root=byId('w-nav')?.parentElement
@@ -565,10 +661,8 @@ export function bindWorkspace(state,s){
   const design=byId('w-design')
   const draft=design && s.status==='draft'
   const baseline=draft?planValues():{}
-  const query=byId('w-discover')?.elements.query
-  let initialQuery=query?.value
+  const discovery=byId('w-discover')
   const patch=()=>{
-    if(query&&!query.readOnly&&query.value!==initialQuery) return {query:query.value}
     if(!draft) return {}
     return Object.fromEntries(Object.entries(planValues()).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(baseline[k])))
   }
@@ -576,16 +670,14 @@ export function bindWorkspace(state,s){
   const save=async()=>{
     if(!dirty()) return true
     if(design && !design.reportValidity())return false
-    if(query && !query.reportValidity())return false
     try{
       const updates=patch()
       await F.act('save',s.id,{patch:updates})
       Object.assign(baseline,updates)
-      if(query) initialQuery=query.value
       return true
     }catch{return false}
   }
-  if(draft||query){
+  if(draft){
     F.beforeRoute=save
     F.beforeRoute.dirty=dirty
   }
@@ -641,22 +733,11 @@ export function bindWorkspace(state,s){
     }
     design.onsubmit=ev=>{ev.preventDefault();design.querySelector('[data-w=save]').click()}
   }
-  if(query){
+  if(discovery){
+    bindDiscovery(s,discovery)
     updatePool(s)
     byId('w-person-search').oninput=ev=>{ui.filter=ev.target.value;byId('w-people').innerHTML=drawPool(s)}
-    byId('w-discover').onsubmit=ev=>{
-      ev.preventDefault()
-      const limit=Number(ev.target.elements.limit.value)
-      during(ev.submitter,async()=>{
-        if(!await save()) return
-        const response=await F.act('discover',s.id,{query:query.value,limit})
-        const count=response.result.count
-        F.toast(`Search returned ${count} profile${count===1?'':'s'}`)
-        if(F.page!=='audience'||F.id!==s.id)return
-        ui.tab='profiles';ui.filter='';ui.group=''
-        F.render();byId('w-roster')?.scrollIntoView({block:'nearest'})
-      },'Searching…')
-    }
+    byId('w-match').onchange=ev=>{ui.match=ev.target.value;byId('w-people').innerHTML=drawPool(s)}
   }
   root.onclick=ev=>{
     const b=ev.target.closest('button')
@@ -686,14 +767,14 @@ export function bindWorkspace(state,s){
       if(w==='save')during(b,async()=>{if(await save()){F.render();F.toast('Draft saved')}})
       if(hint) during(b,()=>refine(hint,state.codex),state.codex?'Asking Codex…':'Updating…')
     }
-    if(!query) return
+    if(!discovery) return
     if(person!==undefined){
       const match=s[ui.tab].find(p=>String(p.id)===person)
       if(match) showPerson(s,match,ui.tab==='people')
       else F.toast('Profile unavailable')
     }
     if(pool||group!==undefined||gap!==undefined||w==='clearGroup'){
-      if(pool)ui.tab=pool
+      if(pool){ui.tab=pool;ui.match=''}
       const index=group??gap
       const candidate=index!==undefined?s.cohorts[index]?.name??null:''
       ui.group=candidate===ui.group?'':candidate

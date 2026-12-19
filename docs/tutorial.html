@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<title>Run a real interview in Fieldwork</title>
+<style>
+  /* Notion/Linear light palette: white page, neutral greys, indigo chrome.
+     --accent stays RESERVED for comment machinery and is deliberately indigo rather than
+     blue — blue would read as the content-semantic --c-info, and annotation affordances
+     must stay visually distinct from document content. */
+  :root {
+    --bg: #ffffff;
+    --panel: #f7f7f8;
+    --ink: #17181a;
+    --ink-soft: #6b6f76;
+    --rule: #e4e4e7;
+    --accent: #5e6ad2;
+    --accent-soft: #eef0fb;
+    --highlight: #fdecc8;
+    --highlight-active: #f7cf7a;
+    --code-bg: #f6f6f7;
+    --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; font-size: 15px; line-height: 1.55; }
+  body { min-height: 100vh; transition: padding-right 0.15s ease; }
+  body.sidebar-open { padding-right: 360px; }
+  main {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 80px 56px 120px 96px; /* extra left padding for gutter */
+  }
+  /* Sidebar overlays the right edge as a fixed panel — never shifts content. */
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 0 0 12px; letter-spacing: -0.005em; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  p { margin: 0 0 12px; }
+  p.lead { font-size: 16px; }
+  p.lead strong { font-weight: 600; }
+  p.summary { color: var(--ink-soft); margin-bottom: 24px; }
+  hr { border: none; border-top: 1px solid var(--rule); margin: 40px 0; }
+  section { scroll-margin-top: 60px; }
+  nav.toc { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 20px 24px; margin-bottom: 40px; }
+  nav.toc h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 8px; }
+  nav.toc ol { margin: 0; padding-left: 20px; }
+  nav.toc li { margin: 4px 0; }
+  nav.toc a { color: var(--ink); text-decoration: none; }
+  nav.toc a:hover { color: var(--accent); }
+  details { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; margin: 12px 0; }
+  details[open] { padding-bottom: 16px; }
+  details > summary { cursor: pointer; font-weight: 500; color: var(--ink-soft); user-select: none; }
+  details > summary:hover { color: var(--accent); }
+  details > *:not(summary) { margin-top: 12px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.92em; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; }
+  pre code { background: transparent; padding: 0; display: block; }
+  pre .code-line { display: block; min-height: 1.55em; padding-left: 2px; border-radius: 2px; }
+  pre .code-line:hover { background: rgba(0,0,0,0.04); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-weight: 600; color: var(--ink-soft); font-size: 13px; }
+  blockquote { margin: 12px 0; padding: 8px 16px; border-left: 3px solid var(--rule); color: var(--ink-soft); }
+
+  /* Semantic color components — content-semantic, class-gated additions only.
+     --accent (orange) stays reserved for comment machinery; these tokens color document content:
+     info = primary flow / the thing being built, good = success/verified, warn = waiting/caution/trap,
+     bad = failure/gap, purple = external systems, muted = inactive/intentionally-skipped. */
+  :root {
+    --c-info: #0969da;
+    --c-good: #1a7f37;
+    --c-warn: #9a6700;
+    --c-bad: #cf222e;
+    --c-purple: #8250df;
+    --c-muted: var(--ink-soft);
+    --c-info-soft: #ddf4ff;
+    --c-good-soft: #dafbe1;
+    --c-warn-soft: #fff8c5;
+    --c-bad-soft: #ffebe9;
+    --c-purple-soft: #fbefff;
+    --font-mono: "SF Mono", Menlo, Consolas, monospace;
+  }
+  .sch-pill { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.03em; border-radius: 5px; padding: 1px 7px; color: #fff; vertical-align: middle; }
+  .sch-pill-info { background: var(--c-info); }
+  .sch-pill-good { background: var(--c-good); }
+  .sch-pill-warn { background: var(--c-warn); }
+  .sch-pill-bad { background: var(--c-bad); }
+  .sch-pill-purple { background: var(--c-purple); }
+  .sch-pill-muted { background: var(--c-muted); }
+  /* Bare notes default to the caution look because unlabeled callouts are most often traps/caveats; variants recolor the border+background pair. */
+  .sch-note { border-left: 3px solid var(--c-warn); background: var(--c-warn-soft); border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 12px 0; font-size: 13.5px; }
+  .sch-note b, .sch-note strong { color: var(--c-warn); }
+  .sch-note-info { border-left-color: var(--c-info); background: var(--c-info-soft); }
+  .sch-note-info b, .sch-note-info strong { color: var(--c-info); }
+  .sch-note-good { border-left-color: var(--c-good); background: var(--c-good-soft); }
+  .sch-note-good b, .sch-note-good strong { color: var(--c-good); }
+  .sch-note-bad { border-left-color: var(--c-bad); background: var(--c-bad-soft); }
+  .sch-note-bad b, .sch-note-bad strong { color: var(--c-bad); }
+  .sch-decision { border: 2px solid var(--c-info); border-radius: 10px; padding: 14px 18px; background: var(--c-info-soft); margin: 16px 0; font-size: 14.5px; }
+  .sch-decision b, .sch-decision strong { color: var(--c-info); }
+  .sch-yes { color: var(--c-good); font-weight: 700; }
+  .sch-no { color: var(--c-bad); font-weight: 700; }
+  .sch-wait { color: var(--c-warn); font-weight: 700; }
+  .sch-noop { color: var(--c-muted); font-weight: 700; }
+  /* Markup contract: <div class="sch-card"><div class="top"><span class="name">…</span><span class="sch-pill sch-pill-…">…</span></div><div class="id">…</div>…</div> */
+  .sch-card { border: 1px solid var(--rule); border-radius: 11px; padding: 13px 16px; margin: 14px 0; background: var(--panel); }
+  .sch-card .top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .sch-card .name { font-weight: 600; font-size: 15px; }
+  .sch-card .id { font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+  /* Opt-in tinted table — bare table/th/td untouched (base table rule already collapses borders). */
+  table.sch-matrix th { background: var(--code-bg); }
+  table.sch-matrix th, table.sch-matrix td { border: 1px solid var(--rule); padding: 5px 8px; font-size: 12.5px; }
+
+  /* Diagram figures — mermaid renders into .diagram-canvas; figcaption is the caption strip. */
+  figure.diagram { border: 1px solid var(--rule); border-radius: 11px; margin: 14px 0; padding: 0; overflow: hidden; background: var(--panel); }
+  figure.diagram figcaption { border-top: 1px solid var(--rule); background: var(--code-bg); padding: 8px 14px; font-size: 12.5px; color: var(--ink-soft); }
+  /* Error card is pure CSS-generated content off the figure's data attrs, so it
+     never enters main.textContent and can't shift the document hash. */
+  figure.diagram.diagram-error .diagram-canvas { display: none; }
+  figure.diagram.diagram-error pre.mermaid { display: none; }  /* canvas-less figures: never show the mangled pre above the ::after source */
+  figure.diagram.diagram-error::before { content: '⚠ Diagram failed to render: ' attr(data-error-message); display: block; padding: 10px 14px; background: var(--c-bad-soft); color: var(--c-bad); font-size: 13px; font-weight: 600; }
+  figure.diagram.diagram-error::after { content: attr(data-source); display: block; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12.5px; padding: 12px 14px; background: var(--code-bg); }
+
+  /* Diagram interaction runtime (PR3) — toolbar, focus dim, sequence stepper, expand overlay.
+     Rules key off .diagram-canvas (not figure.diagram) so they keep applying after the
+     canvas travels into the expand overlay. */
+  .diagram-canvas { position: relative; padding: 12px; overflow: auto; }
+  .diagram-toolbar { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center; z-index: 5; }
+  .diagram-toolbar button { border: 1px solid var(--rule); background: var(--panel); color: var(--ink-soft); border-radius: 7px; width: 26px; height: 26px; font-size: 14px; line-height: 1; padding: 0; cursor: pointer; }
+  .diagram-toolbar button:hover { color: var(--ink); border-color: var(--ink-soft); }
+  .diagram-stepper { display: flex; gap: 4px; align-items: center; margin-left: 6px; }
+  /* an explicit display beats the UA's [hidden] rule, so restate it — the runtime hides
+     this slot via the hidden attribute when a diagram has no steppable messages. */
+  .diagram-stepper[hidden] { display: none; }
+  /* Label text is CSS-generated off data-step. The document hash is safe regardless:
+     DocModel captures it once, before this runtime ever runs, and never recomputes it
+     (the toolbar's own buttons DO add text nodes inside main). The real benefit here is
+     that a generated label isn't selectable text, so it can't land in a comment quote. */
+  /* min-width holds the widest generated label ("All N steps") so the ‹ › buttons don't
+     shift sideways as the user steps through a sequence. */
+  .diagram-stepper .step-label { font-size: 12px; color: var(--ink-soft); min-width: 74px; text-align: center; }
+  .diagram-stepper .step-label::after { content: attr(data-step); }
+  .seq-dim { opacity: .15; }
+  /* Focus mode: dim unfocused nodes + the edge kinds with a pinned node↔edge id mapping.
+     state path.transition is deliberately absent (edge ids carry no node reference —
+     node-highlight-only degradation, see the runtime's fixture notes).
+     Any edge selector added to DIAGRAM_FOCUS must also be added HERE, or its edges will
+     match in JS but never visibly dim. */
+  .diagram-canvas svg.focus-mode g.node:not(.focused),
+  .diagram-canvas svg.focus-mode path.flowchart-link:not(.focused),
+  .diagram-canvas svg.focus-mode path.relation:not(.focused),
+  .diagram-canvas svg.focus-mode path.relationshipLine:not(.focused) { opacity: .15; }
+  #scholia-diagram-overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.45); z-index: 380; }
+  #scholia-diagram-overlay.open { display: flex; }
+  /* Fills the viewport rather than shrink-wrapping the diagram, so Expand always expands;
+     the runtime scales the SVG to fit this box on open. */
+  #scholia-diagram-overlay .overlay-well { position: relative; background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; width: 92vw; height: 88vh; overflow: auto; padding: 10px; box-shadow: var(--shadow); }
+  #scholia-diagram-overlay .overlay-well > .diagram-canvas { width: 100%; height: 100%; }
+  #scholia-diagram-overlay .overlay-close { position: absolute; top: 12px; right: 18px; background: transparent; border: none; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; padding: 4px; }
+
+  /* Header bar */
+  header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(255,255,255,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
+  header.bar button { font-family: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
+  header.bar button:hover { border-color: var(--accent); color: var(--accent); }
+  header.bar button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  header.bar button.primary:hover { background: #4c56c0; color: white; }
+
+  /* Per-block gutter button */
+  .commentable { position: relative; }
+  .commentable > .add-line-comment {
+    position: absolute;
+    left: -34px;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.12s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: inherit;
+    z-index: 10;
+  }
+  .commentable:hover > .add-line-comment { opacity: 1; }
+  .commentable > .add-line-comment:hover { background: var(--accent); color: white; border-color: var(--accent); }
+  /* Once a line has a block comment, hide the + so the badge has the gutter slot to itself. */
+  .commentable.has-block-comment > .add-line-comment { display: none; }
+  /* Smaller offset for code lines (they live inside pre's padding) */
+  pre .commentable > .add-line-comment { left: -28px; width: 18px; height: 18px; font-size: 12px; top: 0; }
+  li.commentable > .add-line-comment { left: -50px; }
+
+  /* Block-comment indicator (small left-edge stripe + badge) */
+  .has-block-comment { box-shadow: inset 3px 0 0 var(--accent); padding-left: 6px; }
+  .has-block-comment .block-badge { position: absolute; left: -34px; top: 0; width: 22px; height: 22px; background: var(--accent); color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
+  li.commentable.has-block-comment .block-badge { left: -50px; }
+  pre .commentable.has-block-comment .block-badge { left: -28px; width: 18px; height: 18px; font-size: 10px; }
+
+  /* Whole-block selection highlight — a selection comment fills every commentable
+     block it touches (block-anchored, like line comments). The numbered badge sits
+     on the FIRST touched block only, top-right like the old .marker. */
+  .block-comment-hl { background: var(--highlight); border-radius: 3px; cursor: pointer; }
+  .block-comment-hl:hover, .block-comment-hl.active { background: var(--highlight-active); }
+  .block-comment-hl > .block-hl-badge { position: absolute; top: -10px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px; background: var(--accent); color: white; border-radius: 8px; font-size: 10px; line-height: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; z-index: 10; }
+  /* Resolved selection block — greyed + struck (matches the resolved line/card look). */
+  .block-comment-hl.resolved { background: #ececee; color: #9a9ca1; text-decoration: line-through; }
+  .block-comment-hl.resolved > .block-hl-badge { background: #b4b6bb; text-decoration: none; }
+  /* Carried-over selection block — accent ring, mirroring the carried marker. */
+  .block-comment-hl.carried { box-shadow: 0 0 0 1px var(--accent) inset; }
+
+  /* Selection toolbar */
+  #selection-toolbar { position: absolute; background: var(--ink); color: white; padding: 4px 6px; border-radius: 4px; box-shadow: var(--shadow); display: none; z-index: 200; }
+  #selection-toolbar button { background: transparent; color: white; border: none; font-family: inherit; font-size: 13px; cursor: pointer; padding: 2px 8px; }
+  #selection-toolbar button:hover { color: var(--highlight); }
+
+  /* Compose popup */
+  #compose { position: absolute; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; box-shadow: var(--shadow); width: 340px; display: none; z-index: 250; }
+  #compose textarea { width: 100%; min-height: 70px; font-family: inherit; font-size: 14px; padding: 8px; border: 1px solid var(--rule); border-radius: 4px; resize: vertical; }
+  #compose .quote { font-size: 12px; color: var(--ink-soft); margin-bottom: 8px; max-height: 56px; overflow: hidden; line-height: 1.3; }
+  #compose .actions { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+  #compose button { font-family: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; }
+  #compose button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+
+  /* Toast — transient messages (replaces native alert) */
+  #scholia-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(12px); background: var(--ink); color: #fff; font-size: 13px; line-height: 1.4; padding: 10px 16px; border-radius: 6px; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease; z-index: 400; max-width: 80vw; }
+  #scholia-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Confirm dialog — destructive actions (replaces native confirm) */
+  #scholia-confirm-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.28); display: none; align-items: center; justify-content: center; z-index: 500; }
+  #scholia-confirm-backdrop.show { display: flex; }
+  #scholia-confirm { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 20px; width: 360px; max-width: 90vw; box-shadow: var(--shadow); }
+  #scholia-confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.45; color: var(--ink); }
+  #scholia-confirm .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  #scholia-confirm button { font-family: inherit; font-size: 13px; padding: 6px 14px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
+  #scholia-confirm button.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
+
+  /* Sidebar */
+  aside.sidebar { position: fixed; top: 44px; right: 0; bottom: 0; width: 360px; background: var(--panel); border-left: 1px solid var(--rule); overflow-y: auto; padding: 20px; display: none; }
+  body.sidebar-open aside.sidebar { display: block; }
+  aside.sidebar h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 16px; margin-top: 0; }
+  .comment-item { background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; margin-bottom: 12px; cursor: pointer; }
+  .comment-item:hover { border-color: var(--accent); }
+  .comment-item .meta { font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .comment-item .quote { font-size: 12px; color: var(--ink-soft); background: var(--highlight); padding: 4px 6px; border-radius: 3px; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .comment-item.block-comment .quote { background: var(--accent-soft); }
+  .comment-item .body { font-size: 13px; white-space: pre-wrap; }
+  .comment-item .row { display: flex; gap: 6px; margin-top: 8px; }
+  .comment-item button { font-family: inherit; font-size: 11px; padding: 2px 8px; border: 1px solid var(--rule); background: transparent; border-radius: 3px; cursor: pointer; color: var(--ink-soft); }
+  .comment-item button:hover { color: var(--accent); border-color: var(--accent); }
+  .empty { color: var(--ink-soft); font-size: 13px; }
+
+  /* Carried-over + detached treatments (resolve lifecycle) */
+  .comment-item.carried-over { border-left: 3px solid var(--accent); }
+  .comment-item .detached-note { font-size: 11px; color: var(--accent); font-weight: 600; margin-bottom: 8px; }
+  .comment-item .resolution-note { font-size: 12px; color: var(--ink-soft); background: var(--accent-soft); border-radius: 4px; padding: 6px 8px; margin-top: 8px; }
+
+  /* Sidebar Open / Resolved tabs */
+  #comment-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  #comment-tabs .tab { flex: 1; font-family: inherit; font-size: 12px; padding: 6px 8px; border: 1px solid var(--rule); background: var(--bg); border-radius: 4px; cursor: pointer; color: var(--ink-soft); }
+  #comment-tabs .tab.active { background: var(--accent); color: white; border-color: var(--accent); }
+  .resolve-all { width: 100%; font-family: inherit; font-size: 12px; padding: 7px 8px; margin-bottom: 12px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); border-radius: 4px; cursor: pointer; font-weight: 600; }
+  .resolve-all:hover { background: var(--accent); color: white; }
+  .comment-item.resolved { opacity: 0.6; }
+  .comment-item.resolved .quote { background: #ececee; color: #9a9ca1; text-decoration: line-through; }
+
+  /* Doc highlight — resolved (greyed / struck) + carried-over (rotate glyph) */
+  .block-badge.resolved { background: #b4b6bb; }
+  .has-block-comment.resolved { box-shadow: inset 3px 0 0 #b4b6bb; }
+  .block-badge.carried::after { content: '↻'; position: absolute; top: -7px; right: -7px; font-size: 9px; line-height: 1; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 1px 2px; }
+</style>
+<style>@media(max-width:700px){main{padding:22px 16px}table{display:block;overflow:auto}}</style>
+</head>
+<body>
+<main>
+  <!-- CONTENT START -->
+<style>
+.fx-row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.fx-button,.fx-button:visited{display:inline-block;background:var(--c-good);color:white!important;font-weight:650;padding:10px 15px;border-radius:8px;text-decoration:none;font-size:14px}
+.fx-button.fx-blue{background:var(--c-info)}
+.fx-button:hover{filter:brightness(.91)}
+.fx-label{font-size:11px;color:var(--c-muted);text-transform:uppercase;font-weight:700;letter-spacing:.09em}
+.fx-path{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:9px;margin:15px 0 18px}
+.fx-step{padding:13px;background:var(--c-info-soft);border-radius:10px;font-size:13px}
+.fx-step b{display:block;margin:3px 0 7px;font-size:16px;line-height:1.24}
+.fx-step.fx-live{background:var(--c-good-soft)}
+.fx-step.fx-test{background:var(--c-purple-soft)}
+.fx-text{padding:14px 17px;border-radius:8px;background:var(--panel);color:var(--ink);border-left:3px solid var(--c-info);user-select:all}
+.fx-path a,.fx-row a{font-weight:650}
+.fx-toc{display:flex;gap:7px 18px;flex-wrap:wrap;font-size:13px}
+nav.toc.fx-toc{padding:11px 16px;margin-bottom:16px}
+nav.toc.fx-toc a{color:var(--c-info);font-weight:600}
+.fx-row small{align-self:center}
+.fx-line{display:grid;grid-template-columns:114px 1fr 72px;gap:12px;align-items:center;margin:9px 0;font-size:13px}
+.fx-meter{display:block;background:var(--panel);border-radius:5px;height:16px}
+.fx-fill{display:block;background:var(--c-info);height:100%;border-radius:5px;width:var(--w);animation:fx-grow .55s ease-out both}
+.fx-line:nth-child(2) .fx-fill{animation-delay:.1s;background:var(--c-purple)}
+.fx-line:nth-child(3) .fx-fill{animation-delay:.2s;background:var(--c-good)}
+@keyframes fx-grow{from{width:0}to{width:var(--w)}}
+.fx-frame{border:1px solid var(--rule);padding:12px 16px;border-radius:10px;margin:15px 0}
+.fx-small{font-size:13px;color:var(--ink-soft)}
+.fx-table{font-size:14px;line-height:1.45;table-layout:fixed;width:100%}
+.fx-table td,.fx-table th{overflow-wrap:anywhere;vertical-align:top}
+.fx-table td:first-child,.fx-table th:first-child{width:32%;font-weight:600}
+.fx-k{color:var(--c-info);font-size:12px;font-weight:700;display:block}
+.fx-section{scroll-margin-top:72px}
+@media (max-width:660px){body main{padding:80px 15px 95px 35px}.fx-line{grid-template-columns:85px 1fr 50px;gap:8px}.fx-table td,.fx-table th{padding:7px 5px;font-size:13px}.fx-button{width:100%;text-align:center}}
+@media(prefers-reduced-motion:reduce){[class^="fx-"],[class*=" fx-"]{animation:none!important;transition:none!important}.fx-fill{width:var(--w)}}
+</style>
+<h1>Run a real interview in Fieldwork</h1>
+<p class="summary">Bengaluru · Protein bars · A five-minute rehearsal and a six-person volunteer study</p>
+<nav class="toc fx-toc" aria-label="Tutorial">
+<a href="#start">Where to start</a><a href="#preview">Try the form</a><a href="#volunteers">Run interviews</a><a href="#readout">Answer the founder</a><a href="#rehearsal">Replay the demo</a><a href="#context">10 Context &amp; AI ideas</a><a href="#next-steps">Your own study</a>
+</nav>
+
+<section id="start" class="fx-section">
+<h2>Who paid for the bar?</h2>
+<p class="lead"><strong>A founder wants to know why people who eat protein bars at work rarely buy a second pack.</strong></p>
+<p>Start by separating two behaviours. Someone can eat three bars from the office pantry and spend ₹0. Counting that person as a repeat buyer would change the answer before you’ve even asked the question.</p>
+<div class="fx-row"><a class="fx-button" href="http://127.0.0.1:8770/#preview/00ad3efa9be8" target="_blank" rel="noopener">Try the interview ↗</a><a class="fx-button fx-blue" href="http://127.0.0.1:8770/#report/bbef051473a1/sim" target="_blank" rel="noopener">See the simulated report ↗</a></div>
+<div class="fx-path">
+<div class="fx-step"><span class="fx-label">01 · Simulation</span><b>Protein bars at work</b>30 fictional interviews. Inspect the quote that changed the next batch.</div>
+<div class="fx-step fx-test"><span class="fx-label">02 · Preview</span><b>Test two answers</b>Rehearse the form. Nothing is saved.</div>
+<div class="fx-step fx-live"><span class="fx-label">03 · Volunteer</span><b>Free Protein Bars at Work</b>Six places, zero answers at handoff. Use this study for people who opt in.</div>
+</div>
+<p class="fx-small">The links open a separate tutorial workspace on this Mac. Your <a href="http://127.0.0.1:8765/#home" target="_blank" rel="noopener">main workspace</a> is unchanged. On a narrow screen, use ☰ to find Experiments and Context &amp; AI.</p>
+
+<details open>
+<summary>Start the tutorial workspace</summary>
+<p>In Terminal, run this command from the repository root. Keep the Terminal window open during the session. This reopens the saved tutorial, including any interviews you have added.</p>
+<pre><code class="language-bash">python3 tutorial.py</code></pre>
+<p>The ordinary Start Fieldwork.command launcher opens the main workspace on port 8765. The tutorial uses port 8770 and its own file, data/tutorial.csv.</p>
+</details>
+</section>
+<hr>
+<section id="preview" class="fx-section">
+<h2>1 · Try both paths in 60 seconds</h2>
+<p class="lead"><strong>Open <a href="http://127.0.0.1:8770/#preview/00ad3efa9be8" target="_blank" rel="noopener">Preview interview</a> and click Try the first question.</strong></p>
+<p>Check that the badge reads <strong>Preview · unsaved</strong>. Enter one answer at a time and click <strong>Send answer</strong>. Use these fictional answers only in Preview.</p>
+<table class="fx-table"><thead><tr><th>Question</th><th>Type this</th></tr></thead><tbody>
+<tr><td>1 · Office days</td><td>4</td></tr>
+<tr><td>2 · Days with free bars</td><td>3</td></tr>
+<tr><td>3 · Eaten vs paid for</td><td>I ate 3 bars and paid for 1 myself.</td></tr>
+<tr><td>4 · When unavailable</td><td>I bought a banana.</td></tr>
+</tbody></table>
+<div class="fx-path">
+<div class="fx-step fx-live"><span class="fx-label">First pass</span><b>“I bought a banana.”</b>Q5 asks what you paid and which alternative you considered. Answer “₹10. I also considered curd.”</div>
+<div class="fx-step fx-test"><span class="fx-label">Restart preview</span><b>“I had fruit from home.”</b>Keep answers 1–3 identical. Replace answer 4 with this sentence. The form ends after Q4.</div>
+</div>
+<p><strong>Why it changes.</strong> In <a href="http://127.0.0.1:8770/#setup/00ad3efa9be8" target="_blank" rel="noopener">Design → Interview guide</a>, Q5 is <strong>Conditional</strong>. Its <strong>Ask when</strong> field contains “bought,ordered,purchased”. A match anywhere in earlier answers opens Q5. Other wording can trigger extra built-in probes.</p>
+
+<details>
+<summary>What changed after Codex drafted the guide?</summary>
+<p>Codex asked whether occasional free bars should count. For this pilot, any free availability in the last seven days counts. We ask how many days so that a single free day remains distinguishable from four.</p>
+<p>The draft also assumed everyone had seen a free bar run out. Q4 now permits “That never happened”. The last prompt asks about the snack actually bought, so even a banana is a meaningful answer.</p>
+<p>To try the wording check before launch, click <strong>Add question</strong> and type “Don’t you think protein bars are too expensive?” Fieldwork suggests “How did the price compare with the alternatives you considered?” Choose <strong>Accept suggestion</strong> or remove the extra question to keep the five-question guide. Click <strong>Save draft</strong>.</p>
+</details>
+</section>
+<hr>
+<section id="volunteers" class="fx-section">
+<h2>2 · Collect real answers on this Mac</h2>
+<p class="lead"><strong>Open the <a href="http://127.0.0.1:8770/#setup/00ad3efa9be8" target="_blank" rel="noopener">six-person pilot</a>. Check the title is “Free Protein Bars at Work”.</strong></p>
+<p>In <strong>Design</strong>, confirm <strong>Interview target 6</strong> and <strong>Batch size 3</strong>. The source label “Protein bars at work · Simulation” explains where the idea came from. The new study starts empty.</p>
+<h3>Before inviting anyone</h3>
+<p>Recruit adults who worked in a Bengaluru office on at least three of the past seven days and ate a protein bar in the past 30 days. Ask them privately if they meet those criteria before opening a saved interview. V1 does not enforce those eligibility checks.</p>
+<div class="fx-path">
+<div class="fx-step fx-live"><span class="fx-label">3 volunteers</span><b>Free bars at work</b>Free bars available on at least one office day in the past seven days.</div>
+<div class="fx-step fx-test"><span class="fx-label">3 volunteers</span><b>No free bars at work</b>Zero days with free bars during the same period.</div>
+</div>
+<p>Start the first batch with two people from one group and one from the other. Reverse the mix in the second batch. Check <strong>Sample coverage</strong> before each interview. Group targets guide recruitment and do not automatically block extra participants.</p>
+
+<details>
+<summary>Optional · Find potential participants with Crustdata</summary>
+<p>Choose <strong>Find respondents</strong>. Check Bengaluru at 100% and inspect the proposed job roles in <strong>Crustdata search</strong>. Keep the search broad enough to include different workplaces. The suggested annual-income and age splits are planning targets.</p>
+<p>Choose <strong>Connect Crustdata</strong>, enter your key in the application and select <strong>Connect</strong>. Keep <strong>Profiles</strong> at 1 for the first check. Click <strong>Search Crustdata</strong> only if you intend to spend credits. No key was configured for this walkthrough.</p>
+<p>A profile match gives you a possible recruit. Confirm eligibility, workplace access and interest separately. Fieldwork sends no messages and does not attach professional profiles to volunteer answers. You can run the study directly with consenting people you already have access to.</p>
+</details>
+
+<h3>Launch once, then repeat for each person</h3>
+<p><strong>1.</strong> Choose <strong>Find respondents → Launch research → Volunteer interview → Start volunteer study</strong>. Review the guide first. Launch locks it. If the study is already running, open <strong>Live</strong>.</p>
+<p><strong>2.</strong> Click <strong>Try interview</strong> and hand over this Mac. Let the participant read the consent text. In <strong>About you · optional</strong>, they can choose their group, city, age and income band. If they leave the group blank, keep them unassigned instead of guessing.</p>
+<p><strong>3.</strong> Only the participant should choose <strong>I agree · Start interview</strong>. Let them answer in their own words. At the end, click <strong>Finish</strong> to return to Live. Confirm the result under <strong>Usable</strong> or inspect the reason under <strong>Rejected</strong>. Start the next person with <strong>Try interview</strong>.</p>
+<p class="sch-note"><strong>Try interview saves replies.</strong> Use Preview to rehearse. Answers are stored in plain text on this Mac. Stopping excludes a session from findings and retains earlier replies. Avoid identifying information. Optional Codex analysis sends excerpts to OpenAI.</p>
+<p><strong>After three usable interviews</strong>, open <strong>Reviews</strong>. Read the proposed probe and select <strong>Source interview</strong> to check its basis. The next volunteer can receive this extra question. Keep the core questions stable across both groups.</p>
+</section>
+<hr>
+<section id="readout" class="fx-section">
+<h2>3 · Answer the founder’s question</h2>
+<p class="lead"><strong>Open View report and check the Volunteer label before using any numbers.</strong></p>
+<p>In <strong>Live → Usable</strong>, open each interview. Read Q2 and Q3 together. For each person, record days of free access, bars eaten and bars personally paid for. Check the actual group against the optional group selection. If an answer is unclear, mark it unknown. A missing answer is different from zero.</p>
+<h3>Ask a question you can verify</h3>
+<p>Under <strong>Ask your research</strong>, keep <strong>Local evidence</strong> to search for a phrase such as “banana”. For a comparison, choose <strong>Codex CLI</strong> if the participants agreed to that use, paste this prompt and click <strong>Ask</strong>.</p>
+<blockquote class="fx-text">Use only the volunteer interviews. Make a row per respondent with days of free access, bars eaten, bars paid for personally, and the alternative they chose. Mark anything missing as unknown. Compare the two groups, cite interview IDs, and show a counterexample. What should we ask next?</blockquote>
+<p>Open the source buttons under the answer. Check one interview from each group and any exception against the transcript. Confirm the numbers manually. The automatic theme counts use phrases and do not calculate the number of self-paid bars.</p>
+<div class="fx-path">
+<div class="fx-step fx-live"><span class="fx-label">If eating rises but paying does not</span><b>Investigate the payer</b>Ask what happened on days the pantry ran out. Look for a purchase, a substitute or no snack.</div>
+<div class="fx-step"><span class="fx-label">If both groups look similar</span><b>Test another explanation</b>Ask about taste, convenience or usual snack choices. Look for an actual switch.</div>
+</div>
+<p><strong>Write the result in one sentence.</strong> “Of [n] usable interviews, [x] people ate a bar without paying for one that week. [Quote] suggests [explanation]. [Counterexample] makes us want to check [next question].” Use <strong>Print / PDF</strong> for the report. Keep the separate Q&amp;A answer if you want to quote it.</p>
+<p class="sch-note">This pilot can describe six people’s choices. It cannot establish a population effect or measure repeat purchase of your brand. For brand retention, verify that participants previously bought your brand and ask about two dated purchases.</p>
+</section>
+<hr>
+<section id="rehearsal" class="fx-section">
+<h2>4 · Show the whole story in five minutes</h2>
+<p class="lead"><strong>Start with the saved example if you have a judge waiting. All the numbers below come from that simulation.</strong></p>
+<div class="fx-row"><a class="fx-button fx-blue" href="http://127.0.0.1:8770/#live/bbef051473a1/sim" target="_blank" rel="noopener">Open Live ↗</a><a class="fx-button fx-blue" href="http://127.0.0.1:8770/#report/bbef051473a1/sim" target="_blank" rel="noopener">Open the report ↗</a></div>
+<table class="fx-table"><thead><tr><th>Demo clock</th><th>What to show</th></tr></thead><tbody>
+<tr><td>0–1 min</td><td>Ask “If someone ate three bars, who paid?” Run the banana example in <a href="#preview">Preview</a>.</td></tr>
+<tr><td>1–2 min</td><td>In the saved <strong>Live → Simulation</strong> view, click <strong>Rejected</strong> to inspect quality failures. Then open <strong>Reviews · 3</strong>. Reviews appear newest first.</td></tr>
+<tr><td>2–3 min</td><td>Scroll to <strong>Separate eating from buying → Source interview</strong>. Show the pantry quote below. Then show the next comparison and the price probe.</td></tr>
+<tr><td>3–4 min</td><td>Choose <strong>View report → Ask your research</strong>. Ask for a counterexample and open its source interview to check the fictional participant’s weekly use and ₹0 payment.</td></tr>
+<tr><td>4–5 min</td><td>Open <strong>Context &amp; AI</strong>. Choose <strong>Protein bars at work → Simulation</strong>. Show <strong>Contradictory answers</strong>, then <strong>Next experiment → Draft follow-up</strong>. Open the <a href="http://127.0.0.1:8770/#setup/00ad3efa9be8" target="_blank" rel="noopener">prepared follow-up</a> to show how it becomes a real pilot.</td></tr>
+</tbody></table>
+<h3>Why the sample changed</h3>
+<blockquote>“I got it from the office pantry. It was free at work.”</blockquote>
+<div class="fx-path">
+<div class="fx-step"><span class="fx-label">Batch 1 · 10 usable</span><b>Separate eating from buying</b>The initial comparison was occasional versus regular users. The pantry answer introduces a second explanation.</div>
+<div class="fx-step fx-test"><span class="fx-label">Batch 2 · 20 total</span><b>Hold office days steady</b>Compare five with free access and five without. All ten worked on site five days.</div>
+<div class="fx-step fx-live"><span class="fx-label">Batch 3 · 30 total</span><b>Check actual spending</b>“What did you actually pay for the alternative last time?” Inspect the final interviews.</div>
+</div>
+<p>The simulation changes the questions and comparisons across batches. The initial quotas remain visible. A person still has to recruit the next group for a real study.</p>
+<div class="fx-frame" role="img" aria-label="Simulated funnel. 39 invited, 36 replied, 33 completed, 30 usable.">
+<div class="fx-label">Fictional panel · 39 invitations</div>
+<div class="fx-line"><span>Replied</span><span class="fx-meter"><span class="fx-fill" style="--w:92.31%"></span></span><b>36 / 39</b></div>
+<div class="fx-line"><span>Completed</span><span class="fx-meter"><span class="fx-fill" style="--w:84.62%"></span></span><b>33 / 39</b></div>
+<div class="fx-line"><span>Usable</span><span class="fx-meter"><span class="fx-fill" style="--w:76.92%"></span></span><b>30 / 39</b></div>
+<div class="fx-small">3 did not reply · 3 screened out · 3 rejected after completion</div>
+</div>
+<div class="fx-frame" role="img" aria-label="Median weekly consumption in the ten simulated comparison interviews was three bars with free access and one without.">
+<div class="fx-label">Batch 2 only · Median bars eaten per week</div>
+<div class="fx-line"><span>Free access</span><span class="fx-meter"><span class="fx-fill" style="--w:100%"></span></span><b>3 · n=5</b></div>
+<div class="fx-line"><span>No free bars</span><span class="fx-meter"><span class="fx-fill" style="--w:33.33%"></span></span><b>1 · n=5</b></div>
+</div>
+<p class="sch-note"><strong>Say this out loud.</strong> “These are fictional interviews. Only ten were asked the matched comparison. They show us why we should ask who paid. We still need real interviews to learn whether free access changes buying.”</p>
+
+<details>
+<summary>Run a fresh simulation from the original Home screen</summary>
+<p>In the <a href="http://127.0.0.1:8765/#home" target="_blank" rel="noopener">main workspace, open the Protein bars at work draft</a>, leave the four original questions, target 30 and batch 10 unchanged. Launching uses this draft and saves a new run in your main workspace.</p>
+<p>Choose <strong>Find respondents → Simulated panel · Fictional → Launch research → Simulation → Start simulation</strong>. Use <strong>Simulation + volunteer</strong> only if you also want a separate live form. This requires no Crustdata key.</p>
+<p>Click <strong>Finish batch</strong> to jump to the next review. The simulation runs on its own too. Stop at 10, 20 and 30 usable interviews to inspect each decision. The time estimate reflects simulation speed. Your medians may differ from the example. If the guide is already locked, use the saved example above.</p>
+</details>
+</section>
+<hr>
+<section id="context" class="fx-section">
+<h2>5 · The ten Context &amp; AI ideas</h2>
+<p class="lead"><strong>Open <a href="http://127.0.0.1:8770/#context" target="_blank" rel="noopener">Context &amp; AI</a>. Set Source study to “Protein bars at work” and select Simulation.</strong></p>
+<p>Each card uses the selected study or shared workspace information. The examples below reflect this saved run. For a quick demonstration, use cards 04, 09 and 10 in order.</p>
+<h3>Use what the brand already knows</h3>
+<table class="fx-table"><tbody>
+<tr><td>01 · Brand memory<span class="fx-k">Saved context</span></td><td><strong>Edit context</strong> stores background for future Codex drafts. Try “Our brand sells protein bars in India. We distinguish pantry consumption from personal purchases.”</td></tr>
+<tr><td>02 · Related research<span class="fx-k">Keyword matching</span></td><td><strong>Use related study</strong> connects the current question to <em>Protein bar pricing</em>. The app looks for shared words in titles and prompts for the same evidence source. Check relevance yourself.</td></tr>
+<tr><td>03 · Reuse a hypothesis<span class="fx-k">Linked draft</span></td><td><strong>Create linked draft</strong> starts with the first hypothesis, “Price affects repeat purchase”. Edit it to name the population you want to test.</td></tr>
+</tbody></table>
+<h3>Find weak spots in the evidence</h3>
+<table class="fx-table"><tbody>
+<tr><td>04 · Contradictory answers<span class="fx-k">Phrase matching</span></td><td><strong>Compare responses</strong> opens examples for and against a claim. Here, 13 are coded for price and 8 against. Read the quotes before interpreting those labels.</td></tr>
+<tr><td>05 · Profile overlap<span class="fx-k">Exact IDs</span></td><td><strong>Inspect audience</strong> shows the people found. The card checks whether Crustdata IDs also appear in other studies. It cannot identify repeat anonymous volunteers. This example has no imported profiles.</td></tr>
+<tr><td>06 · Coverage gaps<span class="fx-k">Counts and targets</span></td><td><strong>Review quotas</strong> shows planned splits. The card flags shortfalls and missing income. For volunteers, check the actual group mix under <strong>Live → Sample coverage</strong>.</td></tr>
+<tr><td>07 · Question bias<span class="fx-k">Wording rules</span></td><td><strong>Review questions</strong> checks for phrases such as “Don’t you agree”. On an editable draft, try the leading question in step 1. A clean flag does not guarantee neutral wording.</td></tr>
+</tbody></table>
+<h3>Choose what to ask next</h3>
+<table class="fx-table"><tbody>
+<tr><td>08 · Adaptive probes<span class="fx-k">Guide and rules</span></td><td><strong>Try the form</strong> opens the unsaved preview. Test the banana branch in the pilot. A director’s suggested probe can differ from a draft’s preview questions.</td></tr>
+<tr><td>09 · Research director<span class="fx-k">Batch review</span></td><td><strong>See source</strong> opens the interview behind the latest substantive review. To challenge the interpretation with Codex, choose <strong>Live → Ask director</strong>.</td></tr>
+<tr><td>10 · Next experiment<span class="fx-k">Linked draft + Codex</span></td><td><strong>Draft follow-up</strong> suggests a question from the review or finding. Refine it, then <strong>Create linked draft</strong>. Codex can design a new study with the prior summary. It starts with its own sample.</td></tr>
+</tbody></table>
+<p class="sch-note sch-note-info">These are ten research tools. Codex drafts and refines studies and can answer evidence questions. The cards themselves use saved data, matching rules, counts and links. A shared topic does not merge datasets.</p>
+</section>
+<hr>
+<section id="next-steps" class="fx-section">
+<h2>6 · Start from your own prompt</h2>
+<p class="lead"><strong>Use <a href="http://127.0.0.1:8765/#home" target="_blank" rel="noopener">Home → Design study</a> for an independent experiment or Follow-up study from a report for a linked one.</strong></p>
+<p>Paste this brief to recreate the six-person pilot. Change the city, product and behaviour to fit your own research.</p>
+<blockquote class="fx-text">Interview 6 adults in Bengaluru who worked in an office at least 3 days last week and ate a protein bar in the past 30 days. Compare 3 with free bars at work and 3 without. Use batches of 3. In the last 7 days, how many bars did they eat and how many did they pay for themselves? Ask about the last actual choice when a free bar was unavailable. Keep it to 5 short questions. Treat the simulation only as inspiration.</blockquote>
+<p>Wait for <strong>Codex drafting…</strong> to finish before editing. A local draft can appear first. Check the target, batch, eligibility and question wording. If you see a local fallback, check your Codex sign-in and choose <strong>Ask Codex</strong>. A new draft can differ from the saved example.</p>
+<p class="sch-note sch-note-good"><strong>Ready to launch?</strong> Check both preview paths, confirm who qualifies, make sure the study has no saved interviews, and choose <strong>Volunteer interview</strong> for real participants. Keep the simulation in its own report.</p>
+</section>
+  <!-- CONTENT END -->
+</main>
+</body>
+</html>

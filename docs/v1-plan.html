@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<title>Fieldwork · V1 implementation plan</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --panel: #ffffff;
+    --ink: #1a1a1a;
+    --ink-soft: #555;
+    --rule: #e5e3dd;
+    --accent: #c25e1a;
+    --accent-soft: #fde9d7;
+    --highlight: #fff3a8;
+    --highlight-active: #ffd54a;
+    --code-bg: #f3f0e8;
+    --shadow: 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; font-size: 15px; line-height: 1.55; }
+  body { min-height: 100vh; transition: padding-right 0.15s ease; }
+  body.sidebar-open { padding-right: 360px; }
+  main {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 80px 56px 120px 96px; /* extra left padding for gutter */
+  }
+  /* Sidebar overlays the right edge as a fixed panel — never shifts content. */
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 0 0 12px; letter-spacing: -0.005em; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  p { margin: 0 0 12px; }
+  p.lead { font-size: 16px; }
+  p.lead strong { font-weight: 600; }
+  p.summary { color: var(--ink-soft); margin-bottom: 24px; }
+  hr { border: none; border-top: 1px solid var(--rule); margin: 40px 0; }
+  section { scroll-margin-top: 60px; }
+  nav.toc { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 20px 24px; margin-bottom: 40px; }
+  nav.toc h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 8px; }
+  nav.toc ol { margin: 0; padding-left: 20px; }
+  nav.toc li { margin: 4px 0; }
+  nav.toc a { color: var(--ink); text-decoration: none; }
+  nav.toc a:hover { color: var(--accent); }
+  details { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; margin: 12px 0; }
+  details[open] { padding-bottom: 16px; }
+  details > summary { cursor: pointer; font-weight: 500; color: var(--ink-soft); user-select: none; }
+  details > summary:hover { color: var(--accent); }
+  details > *:not(summary) { margin-top: 12px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.92em; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; }
+  pre code { background: transparent; padding: 0; display: block; }
+  pre .code-line { display: block; min-height: 1.55em; padding-left: 2px; border-radius: 2px; }
+  pre .code-line:hover { background: rgba(0,0,0,0.04); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-weight: 600; color: var(--ink-soft); font-size: 13px; }
+  blockquote { margin: 12px 0; padding: 8px 16px; border-left: 3px solid var(--rule); color: var(--ink-soft); }
+
+  /* Header bar */
+  header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(250,250,247,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
+  header.bar button { font-family: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
+  header.bar button:hover { border-color: var(--accent); color: var(--accent); }
+  header.bar button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  header.bar button.primary:hover { background: #a44d12; color: white; }
+
+  /* Per-block gutter button */
+  .commentable { position: relative; }
+  .commentable > .add-line-comment {
+    position: absolute;
+    left: -34px;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.12s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: inherit;
+    z-index: 10;
+  }
+  .commentable:hover > .add-line-comment { opacity: 1; }
+  .commentable > .add-line-comment:hover { background: var(--accent); color: white; border-color: var(--accent); }
+  /* Once a line has a block comment, hide the + so the badge has the gutter slot to itself. */
+  .commentable.has-block-comment > .add-line-comment { display: none; }
+  /* Smaller offset for code lines (they live inside pre's padding) */
+  pre .commentable > .add-line-comment { left: -28px; width: 18px; height: 18px; font-size: 12px; top: 0; }
+  li.commentable > .add-line-comment { left: -50px; }
+
+  /* Comment highlight (selection comments) */
+  .commented { background: var(--highlight); cursor: pointer; padding: 1px 2px; border-radius: 2px; position: relative; }
+  .commented:hover, .commented.active { background: var(--highlight-active); }
+  .commented .marker { position: absolute; top: -10px; right: -8px; background: var(--accent); color: white; font-size: 10px; line-height: 14px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-weight: 600; }
+
+  /* Block-comment indicator (small left-edge stripe + badge) */
+  .has-block-comment { box-shadow: inset 3px 0 0 var(--accent); padding-left: 6px; }
+  .has-block-comment .block-badge { position: absolute; left: -34px; top: 0; width: 22px; height: 22px; background: var(--accent); color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
+  li.commentable.has-block-comment .block-badge { left: -50px; }
+  pre .commentable.has-block-comment .block-badge { left: -28px; width: 18px; height: 18px; font-size: 10px; }
+
+  /* Selection toolbar */
+  #selection-toolbar { position: absolute; background: var(--ink); color: white; padding: 4px 6px; border-radius: 4px; box-shadow: var(--shadow); display: none; z-index: 200; }
+  #selection-toolbar button { background: transparent; color: white; border: none; font-family: inherit; font-size: 13px; cursor: pointer; padding: 2px 8px; }
+  #selection-toolbar button:hover { color: var(--highlight); }
+
+  /* Compose popup */
+  #compose { position: absolute; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; box-shadow: var(--shadow); width: 340px; display: none; z-index: 250; }
+  #compose textarea { width: 100%; min-height: 70px; font-family: inherit; font-size: 14px; padding: 8px; border: 1px solid var(--rule); border-radius: 4px; resize: vertical; }
+  #compose .quote { font-size: 12px; color: var(--ink-soft); margin-bottom: 8px; max-height: 56px; overflow: hidden; line-height: 1.3; }
+  #compose .actions { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+  #compose button { font-family: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; }
+  #compose button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+
+  /* Sidebar */
+  aside.sidebar { position: fixed; top: 44px; right: 0; bottom: 0; width: 360px; background: var(--panel); border-left: 1px solid var(--rule); overflow-y: auto; padding: 20px; display: none; }
+  body.sidebar-open aside.sidebar { display: block; }
+  aside.sidebar h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 16px; margin-top: 0; }
+  .comment-item { background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; margin-bottom: 12px; cursor: pointer; }
+  .comment-item:hover { border-color: var(--accent); }
+  .comment-item .meta { font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .comment-item .quote { font-size: 12px; color: var(--ink-soft); background: var(--highlight); padding: 4px 6px; border-radius: 3px; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .comment-item.block-comment .quote { background: var(--accent-soft); }
+  .comment-item .body { font-size: 13px; white-space: pre-wrap; }
+  .comment-item .row { display: flex; gap: 6px; margin-top: 8px; }
+  .comment-item button { font-family: inherit; font-size: 11px; padding: 2px 8px; border: 1px solid var(--rule); background: transparent; border-radius: 3px; cursor: pointer; color: var(--ink-soft); }
+  .comment-item button:hover { color: var(--accent); border-color: var(--accent); }
+  .empty { color: var(--ink-soft); font-size: 13px; }
+</style>
+<style>@media(max-width:700px){main{padding:22px 16px}table{display:block;overflow:auto}}</style>
+</head>
+<body>
+<main>
+  <!-- CONTENT START -->
+<h1>Fieldwork · V1 implementation and demo</h1>
+<p class="summary">India · One local workspace for concurrent customer studies · Five minutes from a founder’s question to a revised audience and a defensible answer.</p>
+<nav class="toc"><strong>Review order</strong><ol><li><a href="#demo">Demo and scope</a></li><li><a href="#screens">Screen contracts</a></li><li><a href="#data">CSV and shared research context</a></li><li><a href="#logic">Implementation details</a></li><li><a href="#verification">Review and acceptance</a></li></ol></nav>
+<section id="demo"><h2>Protect the moment when the sample changes</h2>
+<p class="lead"><strong>Show exactly which reply changes the next recruitment decision.</strong></p>
+<p>Start from a workspace with clearly labelled fictional studies. The presenter can start an empty study, compare parallel experiments or open the prepared Bengaluru protein bar brief. Show the difference between eating and paying, correct a leading question, inspect geography and income targets, then start the first batch. Keep the judge’s live answer separate.</p>
+<table><tr><th>Elapsed</th><th>Action</th><th>What proves it works</th></tr>
+<tr><td>0–30 s</td><td>Open Home</td><td>Independent experiments, progress, quality and ETA. Resume the prefilled study.</td></tr>
+<tr><td>30–70 s</td><td>Clarify the brief and edit questions</td><td>New answers change the guide. Accept a neutral rewrite, preview a branch.</td></tr>
+<tr><td>70–100 s</td><td>Review the proposed audience</td><td>Hypotheses determine comparison groups. Inspect targets and missing qualifications. Launch simulation.</td></tr>
+<tr><td>100–220 s</td><td>Watch interviews and review evidence</td><td>Trace a pantry quote through a quality check and director decision. Compare the new group with the old. Demonstrate a volunteer form separately.</td></tr>
+<tr><td>220–265 s</td><td>Open report</td><td>Show source-specific counts and counterexamples. Ask a follow-up. Print locally.</td></tr>
+<tr><td>265–300 s</td><td>Open Context &amp; AI</td><td>Use a prior finding to propose a question in a new draft. Retain its source and leave old answers untouched.</td></tr></table>
+<p><strong>Boundary.</strong> Primary path uses Codex CLI and an explicit Crustdata search with configured access. Show the query and requested row count before using credits. Include a separate labelled simulation for the demo. No outreach, contact enrichment, personal profile scraping or production writes. Use the installed Codex CLI for AI assistance, with local rules if it is slow or absent. No fabricated real responses or claims of significance. Local CSV data is plain text. Only use non-sensitive demo content.</p>
+</section><hr>
+<section id="screens"><h2>What each screen must let someone do</h2>
+<p class="lead"><strong>The founder sees one shared experiment list. Every experiment opens in the same design, audience, live and report navigation.</strong></p>
+<p>Use a high-contrast, light desktop workspace, compact brand rail, generous typography, restrained colour, legible progress bars and clear study titles. Give each state one primary action. Maintain a narrow-screen layout for the volunteer form and key controls. Keep the source, status and ETA visible. Use a dedicated evidence view for longer text.</p>
+<details><summary>Interaction contract · navigation, actions, empty, error and success states</summary>
+<table><tr><th>Entry and intent</th><th>Primary and secondary actions</th><th>Empty, error and success</th></tr>
+<tr><td>Home · local landing page</td><td>Describe a study. Pick a template, filter status, resume a card or see all studies. Track accepted responses, targets, next action and time across studies.</td><td>Starter prompts / retry loading / cards sorted by recent activity. A new brief takes one action. Resume takes one.</td></tr>
+<tr><td>Design · open a draft</td><td>Clarify the outcome in conversation. Edit hypotheses and parameters beside the chat. Add, move, remove, mark required, optional or conditional questions. Accept or dismiss feedback. Preview a branch or find people.</td><td>Suggested first question / preserve draft if unavailable / saved guide and audience proposal. Limit the happy path to three actions by pre-filling editable recommendations.</td></tr>
+<tr><td>Audience · approved brief</td><td>Review cohorts, geography, income bands, age and reasons for selection. Filter people, adjust quotas or refine criteria. Launch simulation, live or both.</td><td>Unscreened / invalid allocations prevent launch / valid source-specific pool. Keep earnings unknown on unverified profiles.</td></tr>
+<tr><td>Live · launched study</td><td>Track contact attempts, responses, eligible people, completed, rejected, usable, active and time remaining. Inspect a transcript and extracted facts. Pause, resume, review the decision or open the report.</td><td>Estimating / retry without losing history / progress by cohort and new evidence. One click from a metric to evidence.</td></tr>
+<tr><td>Interview · preview or local volunteer</td><td>Answer adaptive prompts, skip optional probes, stop, finish and return. Show no private operator controls inside the participant view.</td><td>Consent or preview label / preserve entry / clear completion state. More than three steps only for respondent answers. Preview never counts.</td></tr>
+<tr><td>Findings · report</td><td>Read the answer, distribution, credibility, themes, persona evidence, unexpected findings and limitations. Ask, print or create a follow-up study.</td><td>No usable interviews / no matching evidence / cited excerpts and scoped answer. Show incomplete status for early reports.</td></tr>
+<tr><td>Context &amp; AI · global navigation</td><td>Inspect ten capabilities, current examples, sources and next action. Edit brand context or carry a finding into a draft.</td><td>No related evidence / missing source / source-linked draft. Never merge respondents across experiments.</td></tr></table>
+</details></section><hr><section id="data"><h2>One CSV, one definition of a usable response</h2>
+<p class="lead"><strong>Every conversation, response, plan revision, decision and report question survives restart.</strong></p>
+<p>data/fieldwork.csv is append-only. Each event has event_id, timestamp_utc, workspace_id, experiment_id, cohort_id, participant_id, mode, kind and payload_json. Store UTF-8 CSV quoting with structured data in the last field. Keep API credentials exclusively in server memory or environment. Each study has its own immutable ID. Order by ledger position. Hold one lock around a read, decision and append. Prevent overlapping writers. Back up the CSV before any manual edits.</p>
+<p>Home, Experiments, Live, Context, Reports, exports and evidence detail all read the same experiment_id and mode. Group by cohort_id. Count distinct participant_id by latest valid status. Recompute coverage per version. Never count preview, unresponsive or unverified profiles as completed. Keep time in UTC, display IST. Uncertain ETA until observed usable throughput exists. No population claim from purposive sampling.</p>
+<details><summary>Ten places where research context changes a decision</summary>
+<ol><li>Brand memory pre-fills missing category and background in subsequent briefs.</li><li>Related studies surface earlier evidence by shared terms, with provenance.</li><li>Hypotheses can be carried into a new study without inheriting counts.</li><li>Conflicting claims trigger a comparison question.</li></ol>
+<h3>Recruitment and interview</h3><ol start="5"><li>Check repeated profile IDs across searches before shortlisting.</li><li>Show geographic, income and group gaps without inferring earnings.</li><li>Detect leading questions and offer a neutral rewrite.</li><li>Probe an unknown field while keeping the common questions fixed.</li></ol>
+<h3>Review and next steps</h3><ol start="9"><li>Director challenges the leading interpretation and selects a competing explanation.</li><li>Turn an unresolved finding into a new linked study. Prior evidence stays in its original study.</li></ol></details></section><hr>
+<section id="logic"><h2>Implementation details and responsibility boundaries</h2>
+<p class="lead"><strong>Use a loopback Python server and vanilla JavaScript modules with no package installation.</strong></p>
+<p>One workstation, a trusted operator and a volunteer on the same device. Keep access to providers on the server. The CLI may use a hosted model. Exclude raw profile names and contact information from prompts. Limit number of profiles per request. Use no database, cron service or public endpoint.</p>
+<details><summary>Shared request, state and module contracts</summary><pre><code class="language-text">SHARED CONTRACT v1. Python 3 stdlib, no framework, vanilla JS ES modules. No build. JSON state GET /api/state -> {brand:"...",context:"...",studies:[s,...],codex:boolean,crust:boolean}. English headings, ₹ lakh India, timestamps epoch seconds. POST /api/action JSON {action,id,...payload} returns {state, id, result} or {error}. No direct outreach. Live Codex CLI synthesis &amp; real Crustdata search primary. Separately labelled demo simulation. Mode names "sim" and "live", study.mode="sim"|"live"|"both"; distinct data per mode. Blank starts are possible. Seeded fictional examples require consistent visible labels.
+s={id,title,prompt,query:string,roles:[string],profiles:[{id,name,role,company,city,status,reason}],status:"draft"|"running"|"paused"|"complete",mode,created,updated,target:int,batch:int,language,objective,hypotheses:[string],questions:[{text,kind:"required"|"optional"|"conditional",when:string}],geo:{Bengaluru:60,Pune:40},income:{"Under ₹5L":30,...},age:{"18–24":25,...},cohorts:[{name,reason,target:int}],people:[{id,name,role,company,city,age,income,cohort,status,reason}],chat:[{role:"user"|"assistant",text}],qa:[{role,text,mode}],sessions:[p],feed:[{title,text,time,mode}],decisions:[{title,reason,before,after,probe,quote,pid,mode,time}],stats:{sim:m,live:m},reports:{sim:r,live:r},source:string}. p={id,name,cohort,city,income,age,mode,status:"invited"|"no_reply"|"screened_out"|"active"|"rejected"|"usable",reason,transcript:[{role:"user"|"assistant",text}],fields:{key:value},started,ended}. m={invited,replied,qualified,completed,rejected,usable,active,eta:string,hypotheses:[{name,support,against,mixed,ids:[pid]}],coverage:[{name,target,usable}]}. r={answer,findings:[{title,text,quote,pid}],personas:[{name,text,ids}],limitations:[strings]}. All arrays present, unobserved values empty. ids strings.
+Backend store.py append(path,events),read(path),materialize(events) -> {brand,context,studies:[...]}. events input/output simplified {id:study_id or "",kind:string,data:object,time:epoch} store.py fills row event_id etc. replay 'create' data is full study, 'patch' data replaces supplied top-level fields, 'context' {context,brand} updates workspace, other kinds audit only. root handles write locking, diffs, simulation thread and routing. backend research.py people(s)->list, tick(s,now)->dict patch, metrics(s,mode,now)->m, findings(s,mode)->r, evaluate(p,questions)->reason string ("" usable), review(s,mode)->decision dict or None. tick progresses simulation one incremental turn per active interview up to 4 concurrent on each call, each ~1.5s. Start sim by calling tick on running. Update sessions/feed/decisions etc; detect group boundary and adapt, complete on reaching target valid. live sessions by root.
+Frontend: root owns static/index.html, static/app.js, server.py, engine.py, tests. frontend agent owns static/workspace.js and static/base.css for shell,home,setup,audience. flow agent owns static/results.js and static/results.css for live, report, context, interview. Export named functions returning escaped HTML strings. workspace.js exports shell(state,content), home(state), setup(s), audience(s), bindWorkspace(state,s); results.js exports live(s),report(s),context(state),interview(s),bindResults(state,s). No imports required; root static/app.js exposes window.F = {esc(value), icon(name,size=18) Lucide-like inline SVG, go(hashWithoutHash), act(action,id,payload={}) async POST -> {state,id,result} updates F.state but does NOT render (on error toast &amp; throws), render(), toast(text), modal(html), close(), page,id,mode:"sim"|"live",state}. Hash routes #home, #experiments, #setup/ID, #audience/ID, #live/ID, #report/ID, #interview/ID, #preview/ID, #context. Use href="#..." links. Root wraps in shell except interview+preview. Root re-polls and redraws on home/experiments/live when no pending input/modal, calls both bind functions after render. No inline JS attributes. CSS classes .btn .btn.primary .btn.small .panel .badge .muted .row .stack .input .eyebrow .progress with i child, vars --ink --muted --line --accent --bg --soft --amber. Icons home,flask,brain,arrow-right,arrow-left,plus,chevron-right,chevron-down,search,users,clock,check,x,play,pause,send,edit,trash,download,activity,sparkles,menu,file,chart,eye,arrow-up,arrow-down,settings,refresh,message,alert,filter,copy,globe,link,more,info,check-circle,calendar,bot,mic,star,wand,target,layers,book,briefcase,external-link,help,map-pin.
+Actions: "connect" id="" {key} in-memory only, "discover" {query,limit} explicit live Crustdata search (defaults to 1 profile), "assist" design creates revised design with CLI. "create" returns local instant design and root automatically queues CLI improvements (draft only when no edits). act("create","",{prompt,source?}) -> id; "save" {patch:{...editable study fields}} -> updates and regenerates profiles if audience/target changed. "chat" {text} -> appends user+assistant chat and revises brief. "assist" {task:"design"|"audience"|"report"|"director",text,mode?} -> result:{text,engine} real CLI when available, fallback; assistant chat stored for design/audience; report Q&amp;A use "ask" {text,mode} (local) or "assist" report. "launch" {mode}, "pause", "resume", "advance" accelerates one batch, "context" id="" {context,brand}, "followup" {prompt,source} -> new id. "begin" {mode:"live"} -> result:{pid}, "reply" {pid,text} -> updates p (assistant next prompt appended or ends), "stop" {pid}. Preview client-only. Full local volunteer flow, no public hosting. UI filters, exports, links, print are client-side. Chat/guide draft edit must be saved before navigating. Backend validates mutations. Tests run in temp dirs only.</code></pre></details><details><summary>Function-level design · inputs, processing and callers</summary><p>The shared contract defines types above. Paths are local paths, text and IDs are strings, times are epoch seconds, events are ordered maps, studies and responses are JSON objects, and mode is live or sim. Grouped renderers each take the indicated state or study and return HTML. Binding functions attach event handlers.</p><table><tr><th>File</th><th>Function</th><th>Logic and dependencies</th></tr><tr><td>store.py</td><td>append(path, events) → IDs</td><td>Validate and lock, assign IDs to missing rows, avoid repeat IDs, quote complete JSON in CSV, flush. Calls csv writer.</td></tr><tr><td>store.py</td><td>read(path) → events</td><td>Check headers, decode fields and event payloads in original order, surface corrupt rows with row number. Calls csv reader.</td></tr><tr><td>store.py</td><td>materialize(events) → workspace</td><td>Fold create and top-level patch events into independent study maps, apply context events, retain nested conversations. No IO.</td></tr><tr><td>research.py</td><td>people(study) → profiles</td><td>Build fictional participants deterministically for the given allocations, with unique synthetic IDs. Never borrow the live roster.</td></tr><tr><td>research.py</td><td>evaluate(person, guide) → reason</td><td>Check eligibility, blank mandatory responses, duplicates or conflicting answers. Attempt clarification before exclusion.</td></tr><tr><td>research.py</td><td>metrics(study, mode, time) → measures</td><td>Select latest outcome per ID. Split funnel, group by cohort and evidence, count distinct people, estimate remaining time only when observed. No cross-source totals.</td></tr><tr><td>research.py</td><td>findings(study, mode) → report</td><td>Group usable transcripts by motive, include a traceable quote and counterexample when present, mark limitations. Calls metrics.</td></tr><tr><td>research.py</td><td>review(study, mode) → decision</td><td>Read themes and remaining quota. If competing explanation, select comparison and new probe. Otherwise continue or stop. Return triggering evidence ID and change.</td></tr><tr><td>research.py</td><td>tick(study, now) → patch</td><td>Advance concurrent simulated turns, log non-response and exclusions, replenish vacancies. At boundary call review, adapt and complete at target. Calls people, evaluate, metrics.</td></tr><tr><td>engine.py</td><td>create(prompt, source) → study</td><td>Parse geography, product, audience, parameters and hypotheses. Generate default guide and cohorts, assign ID and link provenance. Calls people.</td></tr><tr><td>engine.py</td><td>edit(study, patch) → updates</td><td>Validate editable keys and quotas, block historical rewrites, rebuild profiles on relevant edits. Calls people.</td></tr><tr><td>engine.py</td><td>respond(study, participant, text) → session</td><td>Record turn, extract stated facts, branch on guide, add probe or seek clarification, classify outcome. Calls evaluate.</td></tr><tr><td>engine.py</td><td>answer(study, mode, question) → text</td><td>Filter report evidence by group and question, return matching IDs or insufficient evidence. Calls findings.</td></tr><tr><td>providers.py</td><td>codex(task, study, text, mode) → validated map</td><td>Select narrow context, cut identifying data. Run codex exec with no shell, read-only sandbox, ephemeral temporary directory, timeout and bounded JSON. Validate references and discard invalid output. Never execute response content.</td></tr><tr><td>providers.py</td><td>discover(key, query, limit) → profiles</td><td>Bound limit and scope. Call Crustdata Person Search with Bearer token, API version and projection over HTTPS. Normalise minimal results, deduplicate, surface 401, limits and network errors. No fallback into live data.</td></tr><tr><td>server.py</td><td>snapshot() and commit(id, patch) → state</td><td>Cache replay on startup, serialize writes under a lock. Strip credentials, derive measures and reports on snapshot. Calls store and research.</td></tr><tr><td>server.py</td><td>action(input) → response</td><td>Validate action, study and state, route commands to engine and providers, save patches. Release lock for CLI and network, check draft version before applying. Require explicit user action for live searches.</td></tr><tr><td>server.py</td><td>worker() and start() → service</td><td>Read existing CSV or create separate labelled examples on first use. Advance eligible studies on a repeating timer. Bind loopback and restrict static paths, host, origin and body size.</td></tr><tr><td>server.py</td><td>Handler.do_GET, do_POST and log_message</td><td>HTTP handler extends BaseHTTPRequestHandler. Serve static allowlist or snapshot, require JSON for mutations, map exceptions to safe errors and avoid logging bodies or secrets.</td></tr><tr><td>static/app.js</td><td>esc, icon, toast, modal, close, go</td><td>Encode strings, select trusted vector icons, render feedback and accessible dialog, reset focus and route by hash. No untrusted markup.</td></tr><tr><td>static/app.js</td><td>act, render, refresh</td><td>POST JSON to action endpoint, update cached state, route through shell and screen functions. Refresh visible progress only when no focused edit or dialog. Avoid stale polling races.</td></tr><tr><td>static/workspace.js</td><td>shell, home, setup, audience, bindWorkspace</td><td>Build escaped view strings from shared state. Bind dashboard filters, wizard chat, plan edits and quotas with draft state, validate before transitions, send act then render. Handle narrow viewport.</td></tr><tr><td>static/results.js</td><td>live, report, context, interview, bindResults</td><td>Render source-specific counts, excerpts, quality and ETA, drill into participant, send preview or live turn, ask report and link follow-up. Use act and render. No preview writes. Print the report view.</td></tr></table></details></section><hr>
+<section id="verification"><h2>Review and acceptance</h2><p class="lead"><strong>Review the written plan before coding. Rehearse a different prompt and keep the demo usable offline.</strong></p>
+<p>First confirm scope and interface consistency. After review, build the ledger and computation, shared browser shell, results and HTTP integration in parallel. Check code against the agreed journey and inspect desktop and small-screen usability. No branch or commit is proposed because this workspace is not a repository.</p>
+<p>Verify with disposable records only. Cover concurrent experiments, multiline CSV replay, duplicate submissions, quality exclusions, income targets, low evidence, paused ETA, director alternatives, source isolation, invalid CLI output and provider errors. Walk through creating a study, launching, opening an answer, changing cohorts, asking the report, transferring a question and restarting. Test a second prompt unrelated to protein bars. Use one read-only discovery result for a configured provider check, with no bulk search.</p>
+<p>Settled · local CSV, real Codex and Crustdata when configured, separate simulation, workspace and ten contextual functions. Open · credentials and provider availability, with manual query preview while disconnected. Parked · external outreach, payouts, phone calls, multi-user access and publication.</p></section>
+  <hr>
+  <section id="approved"><h2>Review outcome · approved for implementation</h2>
+  <p class="lead"><strong>All three reviewers found the scope feasible. The following interface decisions resolve the review notes.</strong></p>
+  <p>Mixed studies stay open for volunteers after simulation finishes. Both sources track independent targets. Skips carry a skip flag, early exits record a separate withdrawal reason. Source links retain experiment, mode and respondent IDs. Keep provider requests outside the storage lock. Assign a unique event ID independent of the experiment ID. Derive statistics on read, flag prepared studies with a demo field and rescale targets on the server when necessary. An unavailable Crustdata key permits query preview and in-memory connection. Codex edits never overwrite a changed guide.</p>
+  </section>
+  <!-- CONTENT END -->
+</main>
+</body>
+</html>

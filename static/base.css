@@ -193,6 +193,25 @@ svg { flex:none; vertical-align:middle }
 .w-quota .progress i { border-radius:1px }
 .w-quota-item { display:grid; grid-template-columns:9px minmax(0,1fr) auto; gap:7px; font-size:12px; align-items:center }
 .w-quota-item span { overflow-wrap:anywhere }
+.w-paths { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.w-paths button { padding:14px; border:1px solid var(--line); border-radius:11px; display:flex; flex-direction:column; gap:6px; text-align:left; overflow-wrap:anywhere }
+.w-paths button:hover { border-color:#8fbcae }
+.w-paths strong { display:flex; gap:9px; align-items:baseline; text-align:left }
+.w-paths strong::before { content:""; flex:none; width:12px; height:12px; border:1px solid #afc3bd; border-radius:50%; align-self:flex-start; margin-top:4px }
+.w-paths button[aria-pressed=true] { color:var(--deep); background:#edf8f3; border-color:var(--accent); box-shadow:inset 0 0 0 .5px var(--accent) }
+.w-paths button[aria-pressed=true] strong::before { border-color:var(--accent); box-shadow:inset 0 0 0 3px white; background:var(--accent) }
+.w-path-info { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:12px; overflow-wrap:anywhere }
+.w-path-info strong { display:block; margin-bottom:3px; color:var(--accent) }
+#w-discover label { overflow-wrap:anywhere; font-weight:550 }
+.w-runs { border-top:1px solid var(--line); padding-top:11px; overflow-wrap:anywhere }
+.w-runs summary { color:var(--accent); font-weight:580 }
+.w-runs summary span { margin-left:14px; font-weight:400 }
+.w-runs[open] summary { margin-bottom:8px }
+#w-match:empty { display:none }
+#w-match { width:min(218px,100%); min-width:0 }
+#w-match select { font-size:13px }
+.w-matches { display:flex; flex-wrap:wrap; gap:4px; margin-top:5px; max-width:200px }
+.w-matches .badge { max-width:100% }
 .w-pool { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
 .w-pool button { padding:7px 10px; border-radius:7px; font-size:13px; color:var(--muted); font-weight:560 }
 .w-pool button[aria-pressed=true] { background:var(--soft); color:var(--accent) }
@@ -249,6 +268,9 @@ svg { flex:none; vertical-align:middle }
   .w-main { padding:22px 17px 50px }
 }
 @media(max-width:740px) {
+  .w-paths,.w-path-info { grid-template-columns:minmax(0,1fr); gap:8px }
+  .w-paths button { padding:10px 12px; gap:3px }
+  .w-runs summary span { display:block; margin:4px 0 0 }
   .w-brief { display:flex; flex-direction:column; align-items:stretch }
   .w-chat { position:static; max-height:none }
   .w-top .w-truncate { max-width:28vw }

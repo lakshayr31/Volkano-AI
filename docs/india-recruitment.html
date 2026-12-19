@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<title>Recruit Indian consumers for primary research</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --panel: #ffffff;
+    --ink: #1a1a1a;
+    --ink-soft: #555;
+    --rule: #e5e3dd;
+    --accent: #c25e1a;
+    --accent-soft: #fde9d7;
+    --highlight: #fff3a8;
+    --highlight-active: #ffd54a;
+    --code-bg: #f3f0e8;
+    --shadow: 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; font-size: 15px; line-height: 1.55; }
+  body { min-height: 100vh; transition: padding-right 0.15s ease; }
+  body.sidebar-open { padding-right: 360px; }
+  main {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 80px 56px 120px 96px; /* extra left padding for gutter */
+  }
+  /* Sidebar overlays the right edge as a fixed panel — never shifts content. */
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 0 0 12px; letter-spacing: -0.005em; }
+  h3 { font-size: 16px; margin: 24px 0 8px; }
+  p { margin: 0 0 12px; }
+  p.lead { font-size: 16px; }
+  p.lead strong { font-weight: 600; }
+  p.summary { color: var(--ink-soft); margin-bottom: 24px; }
+  hr { border: none; border-top: 1px solid var(--rule); margin: 40px 0; }
+  section { scroll-margin-top: 60px; }
+  nav.toc { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 20px 24px; margin-bottom: 40px; }
+  nav.toc h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 8px; }
+  nav.toc ol { margin: 0; padding-left: 20px; }
+  nav.toc li { margin: 4px 0; }
+  nav.toc a { color: var(--ink); text-decoration: none; }
+  nav.toc a:hover { color: var(--accent); }
+  details { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; margin: 12px 0; }
+  details[open] { padding-bottom: 16px; }
+  details > summary { cursor: pointer; font-weight: 500; color: var(--ink-soft); user-select: none; }
+  details > summary:hover { color: var(--accent); }
+  details > *:not(summary) { margin-top: 12px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.92em; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; }
+  pre code { background: transparent; padding: 0; display: block; }
+  pre .code-line { display: block; min-height: 1.55em; padding-left: 2px; border-radius: 2px; }
+  pre .code-line:hover { background: rgba(0,0,0,0.04); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-weight: 600; color: var(--ink-soft); font-size: 13px; }
+  blockquote { margin: 12px 0; padding: 8px 16px; border-left: 3px solid var(--rule); color: var(--ink-soft); }
+
+  /* Header bar */
+  header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(250,250,247,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
+  header.bar button { font-family: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
+  header.bar button:hover { border-color: var(--accent); color: var(--accent); }
+  header.bar button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  header.bar button.primary:hover { background: #a44d12; color: white; }
+
+  /* Per-block gutter button */
+  .commentable { position: relative; }
+  .commentable > .add-line-comment {
+    position: absolute;
+    left: -34px;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 4px;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0;
+    transition: opacity 0.12s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: inherit;
+    z-index: 10;
+  }
+  .commentable:hover > .add-line-comment { opacity: 1; }
+  .commentable > .add-line-comment:hover { background: var(--accent); color: white; border-color: var(--accent); }
+  /* Once a line has a block comment, hide the + so the badge has the gutter slot to itself. */
+  .commentable.has-block-comment > .add-line-comment { display: none; }
+  /* Smaller offset for code lines (they live inside pre's padding) */
+  pre .commentable > .add-line-comment { left: -28px; width: 18px; height: 18px; font-size: 12px; top: 0; }
+  li.commentable > .add-line-comment { left: -50px; }
+
+  /* Comment highlight (selection comments) */
+  .commented { background: var(--highlight); cursor: pointer; padding: 1px 2px; border-radius: 2px; position: relative; }
+  .commented:hover, .commented.active { background: var(--highlight-active); }
+  .commented .marker { position: absolute; top: -10px; right: -8px; background: var(--accent); color: white; font-size: 10px; line-height: 14px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-weight: 600; }
+
+  /* Block-comment indicator (small left-edge stripe + badge) */
+  .has-block-comment { box-shadow: inset 3px 0 0 var(--accent); padding-left: 6px; }
+  .has-block-comment .block-badge { position: absolute; left: -34px; top: 0; width: 22px; height: 22px; background: var(--accent); color: white; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
+  li.commentable.has-block-comment .block-badge { left: -50px; }
+  pre .commentable.has-block-comment .block-badge { left: -28px; width: 18px; height: 18px; font-size: 10px; }
+
+  /* Selection toolbar */
+  #selection-toolbar { position: absolute; background: var(--ink); color: white; padding: 4px 6px; border-radius: 4px; box-shadow: var(--shadow); display: none; z-index: 200; }
+  #selection-toolbar button { background: transparent; color: white; border: none; font-family: inherit; font-size: 13px; cursor: pointer; padding: 2px 8px; }
+  #selection-toolbar button:hover { color: var(--highlight); }
+
+  /* Compose popup */
+  #compose { position: absolute; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; box-shadow: var(--shadow); width: 340px; display: none; z-index: 250; }
+  #compose textarea { width: 100%; min-height: 70px; font-family: inherit; font-size: 14px; padding: 8px; border: 1px solid var(--rule); border-radius: 4px; resize: vertical; }
+  #compose .quote { font-size: 12px; color: var(--ink-soft); margin-bottom: 8px; max-height: 56px; overflow: hidden; line-height: 1.3; }
+  #compose .actions { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+  #compose button { font-family: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; }
+  #compose button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+
+  /* Sidebar */
+  aside.sidebar { position: fixed; top: 44px; right: 0; bottom: 0; width: 360px; background: var(--panel); border-left: 1px solid var(--rule); overflow-y: auto; padding: 20px; display: none; }
+  body.sidebar-open aside.sidebar { display: block; }
+  aside.sidebar h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 16px; margin-top: 0; }
+  .comment-item { background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; margin-bottom: 12px; cursor: pointer; }
+  .comment-item:hover { border-color: var(--accent); }
+  .comment-item .meta { font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .comment-item .quote { font-size: 12px; color: var(--ink-soft); background: var(--highlight); padding: 4px 6px; border-radius: 3px; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .comment-item.block-comment .quote { background: var(--accent-soft); }
+  .comment-item .body { font-size: 13px; white-space: pre-wrap; }
+  .comment-item .row { display: flex; gap: 6px; margin-top: 8px; }
+  .comment-item button { font-family: inherit; font-size: 11px; padding: 2px 8px; border: 1px solid var(--rule); background: transparent; border-radius: 3px; cursor: pointer; color: var(--ink-soft); }
+  .comment-item button:hover { color: var(--accent); border-color: var(--accent); }
+  .empty { color: var(--ink-soft); font-size: 13px; }
+</style>
+<style>@media(max-width:700px){main{padding:22px 16px}table{display:block;overflow:auto}}</style>
+</head>
+<body>
+<main>
+  <!-- CONTENT START -->
+<h1>Recruit Indian consumers for primary research</h1>
+<p class="summary">Proposed first build · local agency workspace · mobile enrolment · verified +91 callbacks · parallel studies · evidence from real participants</p>
+<nav class="toc"><strong>Contents</strong><ol>
+<li><a href="#scope">What the agency can do</a></li>
+<li><a href="#recruitment">Where people and phone numbers come from</a></li>
+<li><a href="#brief">Screen-by-screen brief</a></li>
+<li><a href="#data">Data, permissions and measures</a></li>
+<li><a href="#design">Technical design</a></li>
+<li><a href="#next-steps">Verification and launch boundaries</a></li>
+</ol></nav>
+<section id="scope"><h2>What the agency can do</h2>
+<p class="lead"><strong>Enter a study brief and find out exactly whom the agency can reach, which criteria are unverified and how to fill the remaining places.</strong></p>
+<p>For example, recruit 100 adults in Bengaluru and Pune who bought a protein bar on Blinkit in the past 30 days. Offer English, Hindi and Hinglish interviews. Ask which product they bought before showing a list of brands. Check recent purchase evidence if the study requires it.</p>
+<p>The system will separate known matches, people who need screening, people who need proof and those who can actually be called. Every count starts at zero in this workspace. There is no customer file or contracted consumer panel here.</p>
+<p>Run ten studies concurrently with independent targets. The final output is a research summary with source, coverage, contradictory answers and missing evidence. The agency stops there.</p>
+</section>
+<hr>
+<section id="recruitment"><h2>Where people and phone numbers come from</h2>
+<p class="lead"><strong>Use the brand’s reach for its own customers and recruit outside it for competitor buyers or non-buyers.</strong></p>
+<table><thead><tr><th>Audience</th><th>Acquisition path</th><th>What the app receives</th></tr></thead><tbody>
+<tr><td>First-time or repeat buyers</td><td>Brand sends a tracked invitation through its existing channels or puts a link on the order confirmation. Optionally import a permissioned CSV.</td><td>Source, eligible order facts and consent scope. An order alone never makes a person callable.</td></tr>
+<tr><td>Quick-commerce or competitor buyers</td><td>Separate links for apartment groups, gyms, college alumni groups, creators and Instagram campaigns. Invite adults through the community organiser.</td><td>Screening answers, optional purchase check and a callback number entered by the participant. No marketplace account access required.</td></tr>
+<tr><td>Specific occupations</td><td>LinkedIn recruitment post or <a href="https://www.linkedin.com/help/linkedin/answer/a425337">Lead Gen Form</a>. Route interested people through the same screener.</td><td>Professional details where supplied. Confirm product use separately. No profile scraping.</td></tr>
+<tr><td>Missing quotas</td><td>Generate a recruitment brief for a field partner. For <a href="https://www.poocho.co/legal/fair-usage-acceptable-use-policy">Poocho</a>, keep participant contact and sessions on-platform.</td><td>Separate partner totals and permitted, de-identified findings. No personal numbers copied to the call list.</td></tr>
+</tbody></table>
+<p>Track starts, submissions, verified matches and usable completions by source. Recommend the next recruitment channel using actual gaps and observed yield. With no history, show the reason for a suggested source and label yield unknown.</p>
+</section>
+<hr>
+<section id="brief"><h2>Screen-by-screen brief</h2>
+<p class="lead"><strong>The researcher can start with a question. The participant can answer on a phone without creating a password.</strong></p>
+<p>Local, single-operator workspace. Use compact tables for studies and a single-column mobile form for participants. Display rupees, lakh-based income bands, Indian states, cities, optional PIN codes, language and IST slots. Separate English and Hindi form copy with a Hinglish interview preference. Additional languages can be selected for human moderation with a supplied guide.</p>
+<details><summary>Entry, primary and secondary actions, and screen states</summary>
+<table><thead><tr><th>Screen and purpose</th><th>Entry and actions</th><th>Empty / error / success</th></tr></thead><tbody>
+<tr><td>Studies · compare progress</td><td>Open app → New study. Also open, pause or close an existing study.</td><td>0 studies / Retry / Counts by study</td></tr>
+<tr><td>Study brief · define target and method</td><td>New study → Review criteria → Save. Edit proposed screener, guide, quotas, incentive and evidence standard.</td><td>Blank brief / highlight ambiguous filters or conflicting quotas / study saved</td></tr>
+<tr><td>Recruit · identify gaps</td><td>Open study → Create link. Also preview CSV import, copy invitation or export a partner brief.</td><td>0 respondents / rejected rows with reasons / source link and coverage</td></tr>
+<tr><td>Participant form · check fit</td><td>Source link → answer short screener → select contact permissions and verify number → choose slot. May decline, change language or withdraw.</td><td>Study purpose and incentive / invalid code, closed or unavailable slot / confirmation or waitlist</td></tr>
+<tr><td>People · review evidence</td><td>Open study → Review match. Also filter by source, check proof privately, record reason, suppress or erase.</td><td>0 matches / missing evidence / reviewed status with reason</td></tr>
+<tr><td>Sessions · collect feedback</td><td>Open scheduled case → Start human guide or preview voice call. Capture answers, task observations, optional follow-up and outcome.</td><td>0 booked / consent or provider blocker / saved interview</td></tr>
+<tr><td>Findings · understand answers</td><td>Open study → Review evidence. Filter by source, question or cohort. Export anonymised results.</td><td>0 usable sessions / missing denominators flagged / counts and supporting excerpts</td></tr>
+</tbody></table>
+<p>Screeners may require more than three taps for informed consent, phone verification and scheduling. Ask for contact details only after the initial fit check. The private operator area and participant links must have different access controls.</p>
+</details>
+</section>
+<hr>
+<section id="data"><h2>Data, permissions and measures</h2>
+<p class="lead"><strong>Verify phone ownership separately from purchase behaviour and permission to call.</strong></p>
+<p>Use <a href="https://docs.msg91.com/en/otp-widget/verify-access-token">MSG91</a> for number verification. Treat receipts as a separate human check. The researcher records the checked product, date and result without storing receipt images. Hide addresses, payment details and order IDs during review.</p>
+<p>Ask separately for human calls, AI calls, recording or transcript processing and future research. Record scope, source, timestamp and notice version. Recheck withdrawals at dispatch. Avoid contacting a participant for two overlapping studies. Support English and Hindi opt-out instructions.</p>
+<details><summary>Proposed SQLite records and common definitions</summary>
+<p>New local records only. No production database, migrations or existing consumers were found. Private records live outside web-accessible paths. No raw phone, receipt or transcript data in application logs.</p>
+<table><thead><tr><th>Record</th><th>Fields and meaning</th></tr></thead><tbody>
+<tr><td>studies</td><td>id, title, brief, rules_json, quotas_json, guide_json, incentive_inr, state, closes_at, erase_at. Study definition and deadlines.</td></tr>
+<tr><td>sources</td><td>id, study_id, channel, token_hash, starts. Recruitment attribution, separate from identity.</td></tr>
+<tr><td>people</td><td>id, phone_key, phone_private, verified_at, profile_json, blocked_at. Deduplicate normalised numbers with a keyed digest and keep contact values encrypted.</td></tr>
+<tr><td>applications</td><td>id, study_id, person_id, source_id, submitted_at, answers_json, proof_status, reason, quota_key, status. One application per person and study.</td></tr>
+<tr><td>permissions</td><td>person_id, study_id, purpose, decision, recorded_at, notice_version, source_id. The latest decision governs each purpose. Global withdrawal takes priority.</td></tr>
+<tr><td>sessions</td><td>id, application_id, slot_utc, mode, status, provider_ref, answers_json, completed_at, usable. Count each eligible application once.</td></tr>
+<tr><td>partner_notes</td><td>study_id, source_id, completed, findings. Separate aggregate totals with no row-level identity or implied deduplication.</td></tr>
+</tbody></table>
+<p>Studies, recruitment, people, sessions, findings and exports all scope through applications.study_id. Attribute via applications.source_id. Count submitted by applications.submitted_at and completed by sessions.completed_at with sessions.usable true. Display dates in Asia/Kolkata. Question denominators use only unique eligible respondents who answered that version of the question. All consumers use the same evaluation and aggregation functions. Never combine partner totals into verified unique counts.</p>
+</details>
+</section>
+<hr>
+<section id="design"><h2>Technical design</h2>
+<p class="lead"><strong>One local Python application, SQLite and server-rendered forms can handle the first research workflow.</strong></p>
+<p>Use Flask for routing and templates, cryptography for private contact fields and Python’s standard CSV, date and database libraries. Install dependencies in an isolated environment after approval. No new classes or interfaces. Provider keys stay server-side. All vendor requests are disabled in the initial local run.</p>
+<p>Use structured filters without a model key. Offer <a href="https://docs.sarvam.ai/api-reference/chat/chat-completions-v2">Sarvam structured output</a> to propose criteria from a brief and suggest probes from redacted notes. A researcher reviews the suggestions. <a href="https://www.bolna.ai/ai-outbound-calling">Bolna</a> can handle opt-in voice sessions with a configured agent. Keep a human-led guide and a dry-run preview usable independently.</p>
+<details><summary>Function design · storage, matching and reporting</summary>
+<p>Each row gives the file, proposed function, typed inputs and output, purpose, decision sequence and dependencies. The named records above are database rows. Maps are validated field collections.</p>
+<table><thead><tr><th>Function and contract</th><th>Purpose and pseudocode</th></tr></thead><tbody>
+<tr><td>store.py · database()<br>Path → Connection</td><td>Isolate private state. Open SQLite, enable foreign keys, create missing tables and unique constraints, return connection or fail closed. Calls sqlite3.</td></tr>
+<tr><td>store.py · contact()<br>Text, operation → Map</td><td>Protect phone identity. Normalise Indian mobile format, reject malformed numbers, derive keyed identity, encrypt for storage or decrypt only for authorised dispatch. Calls cryptography and HMAC.</td></tr>
+<tr><td>store.py · consent()<br>Connection, person ID, study ID, purpose, optional decision → Boolean</td><td>Apply scope consistently. Append explicit choices when supplied, check global blocks, then return latest matching decision or false. Calls SQLite.</td></tr>
+<tr><td>store.py · withdraw()<br>Connection, person ID, scope → Count</td><td>Stop contact. In one transaction revoke permissions, cancel queued sessions and remove personal data requested for deletion or due for expiry. Keep only the permitted minimal suppression record. Calls consent and SQLite.</td></tr>
+<tr><td>study.py · criteria()<br>Map → Validated map or errors</td><td>Make a brief reviewable. Parse city aliases, PIN, adult age bands, self-reported income in INR, language, brands, channel, purchase window, quotas and guide. Reject unclear or conflicting rules. Calls date and numeric parsers.</td></tr>
+<tr><td>study.py · evaluate()<br>Connection, study, application, UTC time → Status and reasons</td><td>Explain eligibility. Check closure, exclusion, required answers, recent purchase, proof, verification, permitted mode, conflicts and remaining capacity in order. Unknown evidence stays pending. Calls consent and SQLite.</td></tr>
+<tr><td>study.py · import_people()<br>Connection, study, CSV text, confirm flag → Row report</td><td>Prevent accidental enrolment. Validate columns and permission provenance, deduplicate within file and database, preview exclusions. On confirm revalidate and store only permitted rows for screening. Never infer verified or callable state. Calls contact, consent and SQLite.</td></tr>
+<tr><td>study.py · reserve()<br>Connection, application ID, slot, mode → Booking or reason</td><td>Prevent overfill. Lock transaction, recheck evaluate, reject conflicts and elapsed slots, reserve one place or waitlist. Release on cancellation. Calls SQLite and evaluate.</td></tr>
+<tr><td>study.py · report()<br>Connection, study ID, filters → Map</td><td>Keep counts reproducible. Select unique applications, evaluate eligibility, group by quota and source, show gaps, compare observed yield and count answered questions per version. Attach de-identified notes and evidence references. Calls evaluate and SQLite.</td></tr>
+</tbody></table>
+</details>
+<details><summary>Function design · integrations, routes and access controls</summary>
+<table><thead><tr><th>Function and contract</th><th>Purpose and pseudocode</th></tr></thead><tbody>
+<tr><td>services.py · suggest()<br>Task name, redacted text → Map or unavailable</td><td>Propose a screener, interview probe or evidence summary. Remove identifiers, use the task schema, validate returned fields and quote references, discard ungrounded suggestions. Calls Sarvam via HTTPS only when configured.</td></tr>
+<tr><td>services.py · otp()<br>Action, phone, challenge or code → Verification result</td><td>Verify a callback number. Rate-limit, bind challenge to phone and study, send or check code, verify returned identifier server-side, expire after use. Calls MSG91 via HTTPS. Without configuration leave verification pending.</td></tr>
+<tr><td>services.py · voice()<br>Connection, session ID, preview flag → Preview or dispatch status</td><td>Protect against unintended dials. Recheck live switch, booking, permission, approved agent, calling window and single-use dispatch lock. Preview masks phone. For approved live dispatch call Bolna once, retain provider reference, flag uncertain outcomes for manual reconciliation. Calls evaluate, consent and contact.</td></tr>
+<tr><td>app.py · guard()<br>Request context → Allow or error</td><td>Protect access. Check host and origin, local operator session or scoped participant link, request size, expiry, rate limits and form token. Run expiry cleanup. Calls database, withdraw and Flask sessions.</td></tr>
+<tr><td>app.py · studies()<br>Request, optional study ID → HTML or redirect</td><td>Manage briefs. List studies with report, accept reviewed fields through criteria, save or pause the study, reject destructive edits to active questions. Calls suggest when requested.</td></tr>
+<tr><td>app.py · recruit()<br>Request, study ID → HTML, brief or redirect</td><td>Manage sources. Generate random scoped links, prepare channel copy and partner brief, preview or confirm CSVs, record separate partner totals. Calls import_people, report and secure token generation.</td></tr>
+<tr><td>app.py · enrol()<br>Request, source token → Form or confirmation</td><td>Collect only eligible details. Check open source, validate adult screening answers, record explicit choices, verify phone, deduplicate and book. Offer scoped withdrawal and no-call exit. Calls contact, consent, otp, evaluate, reserve and withdraw.</td></tr>
+<tr><td>app.py · people()<br>Request, study ID → HTML or redirect</td><td>Review matches. Filter masked records, record evidence status with reason, rerun evaluation, permit suppression. Calls report, evaluate and withdraw.</td></tr>
+<tr><td>app.py · sessions()<br>Request, session ID → HTML or redirect</td><td>Run interviews. Validate assigned study and permissions, show guide or voice preview, store responses and task notes, capture human-reviewed provider outcome, flag usability. Calls voice, consent, suggest and SQLite.</td></tr>
+<tr><td>app.py · findings()<br>Request, study ID → HTML or sanitised CSV</td><td>Publish only research evidence to the operator. Filter report, show redacted citations and contradictions, escape spreadsheet formulas and exclude private fields on export. Calls report, suggest and CSV writer.</td></tr>
+</tbody></table>
+<p>The session view supports operator-entered results and transcript review. Automatic provider transcript synchronisation, ad buying, payment disbursement and customer outreach campaigns are outside this first local build.</p>
+</details>
+</section>
+<hr>
+<section id="next-steps"><h2>Verification and launch boundaries</h2>
+<p class="lead"><strong>Verify the entire local workflow without contacting anyone or creating live records.</strong></p>
+<p>Use temporary test databases and mock providers for phone verification, model responses and voice requests. Exercise all routes, Hindi text, +91 variants, failed verification, duplicate people across studies, quota races, withdrawal just before dispatch, wrong-study access, exports and evidence denominators. Test ten concurrent studies. Inspect the operator and mobile forms with the real empty workspace.</p>
+<p>Local links work on the local host. Recruiting actual outsiders requires a reachable HTTPS deployment with protected staff access. Live calls require an authorised account, appropriate provider onboarding and checking the intended call flow against <a href="https://www.trai.gov.in/what-spam-or-ucc">TRAI guidance</a>. No deployment, contact list purchases, participant messages, calls or campaign spend are included in build approval.</p>
+</section>
+  <!-- CONTENT END -->
+</main>
+</body>
+</html>

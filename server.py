@@ -15,7 +15,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import discovery
 import engine
+import recruitment
 import providers
 import research
 import store
@@ -128,6 +130,10 @@ def snapshot():
             codex=bool(shutil.which("codex") and not os.getenv("FIELDWORK_OFFLINE")),
         )
     for s in out["studies"]:
+        s["strategies"] = discovery.strategies(s)
+        s.setdefault("discoveryRuns", [])
+        for decision in s["decisions"]:
+            decision["proposal"] = recruitment.proposal(s, decision)
         s["stats"] = {m: research.metrics(s, m, time.time()) for m in ("live", "sim")}
         s["reports"] = {m: research.findings(s, m) for m in ("live", "sim")}
     return out
@@ -164,7 +170,7 @@ def cached_background(pid):
     return {}
 
 
-def merge_prospects(s, incoming):
+def merge_prospects(s, incoming, match=None):
     roster = {p["id"]: p for p in s["profiles"]}
     for item in incoming:
         pid = item["id"]
@@ -174,8 +180,65 @@ def merge_prospects(s, incoming):
             merged["profileUrl"] = previous["profileUrl"]
         if not previous:
             merged.update(cached_background(pid))
+        if match:
+            merged["matches"] = [*previous.get("matches", []), match]
         roster[pid] = merged
     return list(roster.values())
+
+
+def search_plan(s, data):
+    """Bind a paid search to a strategy, or to an actual volunteer review."""
+    strategy = data.get("strategy")
+    if not strategy:
+        return engine.clean(data.get("query") or s["query"], 600), None
+    if strategy == "batch":
+        option = data.get("option")
+        if type(option) is not int or option not in (0, 1) or data.get("limit", 1) != 1:
+            raise ValueError("Choose one proposed search for one profile.")
+        for decision in s["decisions"]:
+            if decision["mode"] != "live" or decision["pid"] != data.get("decision"):
+                continue
+            plan = recruitment.proposal(s, decision)
+            if plan and plan["queries"][option]["query"] == data.get("query"):
+                selected = plan["queries"][option]
+                return selected["query"], dict(
+                    strategy=strategy,
+                    title=selected["title"],
+                    decision=decision["pid"],
+                    theme=decision["theme"],
+                    option=option,
+                    screen=plan["screen"],
+                )
+        raise ValueError("Select a current search from a volunteer review.")
+    for item in discovery.strategies(s):
+        if item["id"] == strategy:
+            query = engine.clean(data.get("query", item["query"]), 600)
+            return query, dict(strategy=strategy, title=item["title"], screen=item["screen"])
+    raise ValueError("Select a current discovery strategy.")
+
+
+def run_search(sid, data):
+    with LOCK:
+        s = study(sid)
+        query, source = search_plan(s, data)
+        cities = [city for city, weight in s["geo"].items() if weight]
+        original_query, key = s["query"], KEY
+    result = providers.discover(key, query, int(data.get("limit", 1)), cities)
+    with LOCK:
+        s = study(sid)
+        now = time.time()
+        match = dict(source, query=query, time=now) if source else None
+        roster = merge_prospects(s, result, match)
+        added = len(roster) - len(s["profiles"])
+        counts = dict(count=len(result), added=added)
+        patch = dict(profiles=roster, searchAt=now, lastSearchQuery=query)
+        if match:
+            run = dict(match, cities=cities, **counts)
+            patch["discoveryRuns"] = [*s.get("discoveryRuns", []), run]
+        elif s["query"] == original_query:
+            patch["query"] = query
+        commit(s, patch, "Crustdata")
+    return counts
 
 
 def enrich_prospect(sid, data):
@@ -229,6 +292,7 @@ def assist(sid, task, text, mode, auto=False):
         if task in ("design", "audience"):
             if not any(k in result for k in ("query", "questions", "cohorts")):
                 raise ValueError("No plan returned.")
+            strategies = result.get("strategies")
             if task == "audience":
                 result = {
                     k: v
@@ -236,6 +300,9 @@ def assist(sid, task, text, mode, auto=False):
                     if k in ("cohorts", "query", "roles", "geo", "age", "income", "target", "scenarios")
                 }
             changes = engine.edit(s, result)
+            choices = discovery.validate({**s, **changes}, strategies)
+            if choices:
+                changes["strategies"] = choices
             examples = engine.scripts({**s, **changes}, result.get("scenarios"))
             if examples:
                 changes["scenarios"] = examples
@@ -262,12 +329,16 @@ def assist(sid, task, text, mode, auto=False):
             if changed or current["status"] != "draft":
                 if auto:
                     if current["ai"] == "pending":
-                        commit(current, dict(ai="local", note="Draft changed. Retry from Design."), "draft")
+                        commit(
+                            current, dict(ai="local", note="Draft changed. Retry from Design."), "draft"
+                        )
                     return {}
                 raise ValueError("Draft changed during generation. Please try again.")
             if "cohorts" in changes:
                 changes.pop("profiles", None)
-                roster = engine.edit(current, {"cohorts": changes["cohorts"]})
+                roster = engine.edit(
+                    current, {k: changes[k] for k in ("cohorts", "target") if k in changes}
+                )
                 if "profiles" in roster:
                     changes["profiles"] = roster["profiles"]
             new = [] if auto else [dict(role="user", text=text)]
@@ -337,21 +408,7 @@ def command(data):
             replace_prospect(s, pid, {"proposedCohort": cohort}, "Proposed recruitment group")
         return sid, {}
     if name == "discover":
-        with LOCK:
-            s = study(sid)
-            query = engine.clean(data.get("query") or s["query"], 600)
-            cities = [city for city, weight in s["geo"].items() if weight]
-            original_query = s["query"]
-        result = providers.discover(KEY, query, int(data.get("limit", 1)), cities)
-        with LOCK:
-            s = study(sid)
-            roster = merge_prospects(s, result)
-            added = len(roster) - len(s["profiles"])
-            patch = dict(profiles=roster, searchAt=time.time(), lastSearchQuery=query)
-            if s["query"] == original_query:
-                patch["query"] = query
-            commit(s, patch, "Crustdata")
-        return sid, dict(count=len(result), added=added)
+        return sid, run_search(sid, data)
     if name == "assist":
         task = data.get("task", "design")
         if task not in ("report", "design", "audience", "director"):

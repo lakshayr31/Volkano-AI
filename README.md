@@ -34,7 +34,13 @@ For the next turn send `{"channel":"telegram","session_id":"demo-chat","update_i
 
 ### Other connections
 
-**Crustdata → Connect** accepts a session-only key. Alternatively set `CRUSTDATA_API_KEY` before launch. **Search Crustdata** explicitly requests 1–10 professional profiles with [Person Search](https://docs.crustdata.com/person-docs/search/reference). It can consume credits. Screen for buying behaviour and income separately. No invitation, message or call is sent.
+### Crustdata
+
+Open **Crustdata → Connect**, paste your key, select **Save on this Mac** and click **Connect**. Fieldwork saves it in plain text in the project’s Git-ignored `.env` with owner-only file permissions. The main app and tutorial both use it. Leaving the box unchecked sets a temporary override for that server session and keeps any previously saved key.
+
+You can also edit `.env` next to `server.py` and set `CRUSTDATA_API_KEY=your_key_here`. Remove that line to forget the saved key. Exported `CRUSTDATA_API_KEY` or `CRUSTDATA_TOKEN` values take precedence at startup. Never share this file or upload it with your project.
+
+**Search Crustdata** explicitly requests 1–10 professional profiles with [Person Search](https://docs.crustdata.com/person-docs/search/reference). It can consume credits. Screen for buying behaviour and income separately. No invitation, message or call is sent.
 
 The local, unencrypted `data/fieldwork.csv` holds append-only events, including prompts, profiles, answers, edits and decisions. Avoid sensitive information. Codex receives the research brief and brand context for design, and selected answer excerpts for analysis. Preview answers are unsaved. The server binds to loopback only. This is a single-user demo.
 

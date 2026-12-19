@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 import discovery
 import engine
+import local_key
 import recruitment
 import providers
 import research
@@ -24,6 +25,7 @@ import store
 import telegram_bot
 
 ROOT = Path(__file__).resolve().parent
+ENV_FILE = ROOT / ".env"
 CSV = ROOT / "data" / "fieldwork.csv"
 LOCK = threading.RLock()
 DB = {}
@@ -122,12 +124,18 @@ def initialize(path, seed=True):
             )
 
 
+def crust_key():
+    # Both local servers can pick up a saved credential without restarting.
+    return KEY or local_key.read(ENV_FILE)
+
+
 def snapshot():
     with LOCK:
         out = copy.deepcopy(DB)
         out.update(
             revision=REV,
-            crust=bool(KEY),
+            crust=bool(crust_key()),
+            canSaveKey=True,
             enrichment=True,
             codex=bool(shutil.which("codex") and not os.getenv("FIELDWORK_OFFLINE")),
         )
@@ -229,7 +237,7 @@ def run_search(sid, data):
         s = study(sid)
         query, source = search_plan(s, data)
         cities = [city for city, weight in s["geo"].items() if weight]
-        original_query, key = s["query"], KEY
+        original_query, key = s["query"], crust_key()
     result = providers.discover(key, query, int(data.get("limit", 1)), cities)
     with LOCK:
         s = study(sid)
@@ -259,7 +267,8 @@ def enrich_prospect(sid, data):
         if saved:
             replace_prospect(s, pid, saved, "Reused Crustdata background")
             return {"cached": True, "status": saved["enrichment"]["status"]}
-        if not KEY:
+        key = crust_key()
+        if not key:
             raise ValueError("Connect Crustdata before requesting a background.")
         if not profile.get("profileUrl") and data.get("lookup") is not True:
             raise ValueError(
@@ -267,7 +276,6 @@ def enrich_prospect(sid, data):
             )
         if pid in ENRICHING:
             raise ValueError("This profile is already being enriched. Wait for the result.")
-        key = KEY
         ENRICHING.add(pid)
     try:
         # Keep the network call outside LOCK so interviews can continue.
@@ -484,12 +492,15 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
     sid = str(data.get("id", ""))
     if name == "connect":
         key = engine.clean(data["key"], 1024)
-        if not key.isascii() or not all(32 < ord(c) < 127 for c in key):
+        if not local_key.valid(key):
             raise ValueError("Check the API key format.")
+        remember = data.get("remember") is True
         with LOCK:
-            KEY = key
+            if remember:
+                local_key.save(ENV_FILE, key)
+            KEY = "" if remember else key
             REV += 1
-        return sid, {}
+        return sid, {"saved": remember}
     if name == "enrich":
         return sid, enrich_prospect(sid, data)
     if name == "assign":

@@ -14,7 +14,7 @@ const progress = (n,total) => `<div class="progress rw-progress"><i style="width
 const interviewCount = n => n+' interview'+(n===1?'':'s')
 const sourceLabel = mode => mode === 'sim' ? 'Simulation' : 'Volunteer'
 const sourceRoute = (s,mode) => s.status==='draft'?'setup/'+s.id:'report/'+s.id+'/'+mode
-const statusText = {invited:'Invited',no_reply:'No reply',screened_out:'Ineligible',active:'In progress',rejected:'Rejected',usable:'Usable',withdrawn:'Withdrawn'}
+const statusText = {review:'Review voice',invited:'Invited',no_reply:'No reply',screened_out:'Ineligible',active:'In progress',rejected:'Rejected',usable:'Usable',withdrawn:'Withdrawn'}
 const view = new Map()
 const preview = new Map()
 const studyUI = s => {
@@ -38,7 +38,11 @@ function participant(s,pid) {
     <div class="rw-h">${badge(statusText[p.status])} ${e([p.cohort,p.city].filter(Boolean).join(' · '))}</div>
     ${p.reason?`<p class="rw-why">${e(p.reason)}</p>`:''}
     <h3>Recorded answers</h3><dl class="rw-fields">${fields.map(([k,v])=>`<dt>${e(k.replaceAll('_',' '))}</dt><dd>${e(v ?? 'Unknown')}</dd>`).join('')||'<dt>None yet</dt>'}</dl>
-    <h3>Interview transcript</h3>${transcript(p)||empty('No responses')}</div>`
+    <h3>Interview transcript</h3>${transcript(p)||empty('No responses')}
+    ${p.status==='review' ? `<h3>Check consent, cohort and required answers</h3>
+      <ul>${s.questions.filter(q=>q.kind==='required').map(q=>`<li>${e(q.text)}</li>`).join('')}</ul>
+      <p>Include only consenting participants who completed the guide. Check for repeat participants across channels.</p>
+      <div class="rw-h">${button('Confirm and include','voice-accept','primary',p.id)}${button('Exclude','voice-exclude','',p.id)}</div>`:''}</div>`
 }
 function personRow(p) {
   return button(`<span class="rw-avatar">${e((p.name||'V').split(' ').slice(0,2).map(n=>n[0]).join(''))}</span>
@@ -169,6 +173,25 @@ function findings(s,m) {
     ${ui.tab==='claims'?claims(m,true)+(ds.length?decision(ds.find(d=>d.theme)||ds[0]):empty('Review pending')):ui.tab==='changes'?ds.map(decision).join('')||empty('Review pending'):list||empty('No updates')}
     </div>`
 }
+function channels(s) {
+  if(!s.voiceGroups || source()!=='live') return ''
+  const open=s.status==='running' && s.stats.live.usable<s.target
+  const review=s.sessions.filter(p=>p.status==='review')
+  return `<section class="panel rw-stack">
+    <div class="rw-h"><h2>Interviews by cohort</h2><span class="rw-fill"></span>
+    <small class="muted">${e(window.F.state.voiceStatus)}</small>${open?button('Sync voice','sync-voice','small'):''}</div>
+    ${review.length ? `<div><strong>Voice interviews awaiting review</strong>${review.map(personRow).join('')}</div>`:''}
+    ${s.voiceGroups.map(g=>`<div class="rw-entry">
+      <div class="rw-h"><strong>${e(g.code===s.id?'Unassigned volunteers':g.name)}</strong>
+      <span class="muted">${g.count} usable · ${g.telegram} Telegram · ${g.voice} voice</span>
+      <span class="rw-fill"></span>${open?`
+      <a class="btn small primary" href="/static/voice.html#${e(g.code)}" target="_blank" rel="noopener">Start voice ↗</a>
+      ${button('Copy voice link','voice-copy','small',g.code)}
+      ${s.telegramUrl?button('Copy Telegram link','telegram-copy','small',g.code):''}`:''}</div>
+      ${g.count?`<p>${e(g.insight)}</p>`:''}</div>`).join('')}
+    ${open?'<small class="muted">Voice links include the guide, cohort description and current research themes. Share only participant-safe studies. Copy a fresh link when insights change.</small>':''}
+  </section>`
+}
 export function live(s) {
   contextId=s.id
   if(s.status==='draft') return `<section class="panel rw-empty">${icon('users',32)}<h2>Review your audience</h2>${link('Find respondents','audience/'+s.id,'primary')}</section>`
@@ -181,6 +204,7 @@ export function live(s) {
      ${s.telegramUrl && s.stats.live.usable<s.target ? `<a class="btn small" target="_blank" rel="noopener noreferrer" href="${e(s.telegramUrl)}">Telegram interview ↗</a>` : ''}
      ${link('View report '+icon('arrow-right'),'report/'+s.id,'primary')}</div>
     ${coverage(s,m)}
+    ${channels(s)}
     <div class="rw-columns">${participants(s)}${findings(s,m)}</div></div>`
 }
 
@@ -407,6 +431,21 @@ async function click(target,s,state) {
     return
   }
   if(key==='review-search')return reviewSearch(s,v)
+  if(key==='voice-copy'||key==='telegram-copy'){
+    const group=s.voiceGroups.find(g=>g.code===v)
+    const url=key==='voice-copy'?group.url:'https://t.me/volcanointerviewbot?start='+v
+    try {await navigator.clipboard.writeText(url); f.toast('Interview link copied')}
+    catch {f.modal(`<h2>Copy interview link</h2><textarea readonly rows="6" style="width:100%">${e(url)}</textarea>`)}
+    return
+  }
+  if(key==='sync-voice'){
+    const {result}=await f.act('syncVoice',s.id)
+    f.render();f.toast(result.message);return
+  }
+  if(key==='voice-accept'||key==='voice-exclude'){
+    await f.act('reviewVoice',s.id,{pid:v,accept:key==='voice-accept'})
+    f.close();f.render();return
+  }
   if(key==='person')return f.modal(participant(s,v))
   if(key==='metric')return sourceList(s,s.stats[source()].metricIds[v],v[0].toUpperCase()+v.slice(1))
   if(key==='claim') {

@@ -22,6 +22,7 @@ import providers
 import research
 import store
 import telegram_bot
+import voice
 
 ROOT = Path(__file__).resolve().parent
 CSV = ROOT / "data" / "fieldwork.csv"
@@ -32,7 +33,10 @@ REV = 0
 CLI = threading.BoundedSemaphore(2)
 ENRICHING = set()
 TELEGRAM = None
-FILES = {"index.html", "app.js", "base.css", "results.js", "results.css", "workspace.js"}
+FILES = {"index.html", "app.js", "base.css", "results.js", "results.css", "workspace.js",
+         "voice.html", "voice.js"}
+VOICE_SYNC = threading.Lock()
+VOICE_STATUS = "Waiting for sync"
 REVIEW = Path.home() / ".claude/skills/page-comments/overlay.js"
 
 
@@ -122,6 +126,17 @@ def initialize(path, seed=True):
             )
 
 
+def cohort_context(s, index):
+    group = s["cohorts"][index]["name"] if index is not None else "Volunteer"
+    rows = [p for p in s["sessions"] if p["mode"] == "live" and
+            p["cohort"] == group and p["status"] == "usable"]
+    report = research.findings({**s, "sessions": rows}, "live")
+    # Share aggregate themes only, never participant quotes or contact data.
+    themes = [f["title"] for f in report["findings"] if f.get("ids")][:3]
+    context = "Explore these topics neutrally: " + ", ".join(themes) if themes else ""
+    return rows, report["answer"], voice.invite(s, index, context)
+
+
 def snapshot():
     with LOCK:
         out = copy.deepcopy(DB)
@@ -131,7 +146,17 @@ def snapshot():
             enrichment=True,
             codex=bool(shutil.which("codex") and not os.getenv("FIELDWORK_OFFLINE")),
         )
+    out["voiceStatus"] = VOICE_STATUS if voice.key() else "Remote sync needs a key"
     for s in out["studies"]:
+        if s["mode"] != "sim" and s["status"] != "draft":
+            groups = [c["name"] for c in s["cohorts"]]
+            s["voiceGroups"] = []
+            for index, group in enumerate(groups + ["Volunteer"]):
+                rows, insight, link = cohort_context(s, index if index < len(groups) else None)
+                s["voiceGroups"].append(dict(name=group, code=link["code"], url=link["url"],
+                    count=len(rows), voice=sum(p.get("channel") == "elevenlabs" for p in rows),
+                    telegram=sum(p.get("channel") == "telegram" for p in rows),
+                    insight=insight))
         s["strategies"] = discovery.strategies(s)
         s.setdefault("discoveryRuns", [])
         for decision in s["decisions"]:
@@ -393,10 +418,12 @@ def step_through(s):
 def telegram_study(code):
     with LOCK:
         choices = [s for s in DB["studies"] if s["status"] == "running"
-                   and s["mode"] != "sim" and (not code or s["id"] == code)]
+                   and s["mode"] != "sim" and (not code or s["id"] == code.split("_")[0])]
         if len(choices) != 1:
             raise ValueError("Please use the Telegram link for a running volunteer study.")
-        return choices[0]["id"], choices[0]["title"]
+        code = code or choices[0]["id"]
+        voice.cohort(choices[0], code)
+        return code, choices[0]["title"]
 
 
 def interview_turn(data):
@@ -420,7 +447,7 @@ def interview_turn(data):
                     current = s, p
         if current:
             s, p = current
-            if data.get("invite_code") and data["invite_code"] != s["id"]:
+            if data.get("invite_code") and data["invite_code"] != p.get("inviteCode", s["id"]):
                 raise ValueError("Send /stop before switching studies.")
             if action in ("begin", "resume"):
                 return interview_result(p)
@@ -433,13 +460,19 @@ def interview_turn(data):
                 raise ValueError("No active interview. Use your study link to start.")
             if data.get("consent") is not True:
                 raise ValueError("Consent required.")
-            s = study(data["invite_code"])
-            fields, updates = {}, []
+            code = engine.clean(data["invite_code"], 64)
+            s = study(code.split("_")[0])
+            group = voice.cohort(s, code)
+            fields = dict(demographics={"cohort": group} if code != s["id"] else {})
+            updates = []
         generate = (action == "reply" and s["status"] == "running" and
                     not p.get("probing") and not p.get("retried") and p.get("aiConsent"))
         if generate:
             answer = engine.clean(fields["text"], 2000)
+            index = next((i for i, c in enumerate(s["cohorts"]) if c["name"] == p["cohort"]), None)
+            context = cohort_context(s, index)[2]["variables"]
             brief = dict(objective=s["objective"], questions=s["questions"],
+                         cohort_context=context["cohort_context"], cohort_insights=context["cohort_insights"],
                          turns=p["transcript"] + [dict(role="user", text=answer)])
     probe = None
     if generate:
@@ -466,7 +499,8 @@ def interview_turn(data):
             dict(action="reply" if action == "skip" else action, id=s["id"], **fields),
             generated_probe=probe,
             ai_consent=data.get("ai_consent") is True,
-            telegram=dict(channel="telegram", telegramKey=key, telegramUpdates=updates + [uid]),
+            telegram=dict(channel="telegram", telegramKey=key, telegramUpdates=updates + [uid],
+                          inviteCode=p.get("inviteCode", s["id"]) if current else code),
         )
         return interview_result(next(p for p in s["sessions"] if p["id"] == result["pid"]))
 
@@ -478,10 +512,70 @@ def interview_result(p):
                 stopped=p["status"] == "withdrawn")
 
 
+def save_voice(data):
+    cid = voice.conversation_id(data["cid"])
+    turns = voice.transcript(data["turns"])
+    with LOCK:
+        s = study(data["id"])
+        group = voice.cohort(s, data["invite"])
+        for other in DB["studies"]:
+            for p in other["sessions"]:
+                if p.get("voiceId") == cid:
+                    if other is not s or group != p["cohort"]:
+                        raise ValueError("Conversation already assigned.")
+                    return {"pid": p["id"], "duplicate": True}
+        if s["mode"] == "sim" or s["status"] != "running":
+            raise ValueError("Open a running volunteer study.")
+        p = engine.volunteer(s)
+        p.update(name="Voice " + p["id"][-4:], cohort=group, status="review", channel="elevenlabs",
+                 transcript=turns, voiceId=cid, ended=time.time(), reason="Check consent and required answers")
+        commit(s, {"sessions": s["sessions"] + [p]}, "Voice transcript")
+        return {"pid": p["id"]}
+
+
+def sync_voice():
+    global VOICE_STATUS
+    token = voice.key()
+    if not token:
+        raise ValueError("Set ELEVENLABS_API_KEY in telegram-demo/.env first.")
+    if not VOICE_SYNC.acquire(blocking=False):
+        return "Sync in progress"
+    try:
+        with LOCK:
+            studies = [s for s in DB["studies"] if s["status"] == "running" and s["mode"] != "sim"]
+            if not studies:
+                return "No running volunteer studies"
+            since = min(s.get("launched") or s["created"] for s in studies)
+            ids = {s["id"] for s in studies}
+            seen = {p["voiceId"] for s in studies for p in s["sessions"] if "voiceId" in p}
+        count = 0
+        for item in voice.remote(token, since, seen):
+            if item["id"] in ids:
+                try:
+                    count += int(not save_voice(item).get("duplicate"))
+                except ValueError:
+                    continue
+        VOICE_STATUS = f"Synced {time.strftime('%H:%M')} · {count} new"
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, http.client.HTTPException):
+        VOICE_STATUS = "Sync failed. Check ElevenLabs read access and connection."
+    finally:
+        VOICE_SYNC.release()
+    return VOICE_STATUS
+
+
+def voice_worker():
+    while True:
+        if voice.key():
+            sync_voice()
+        time.sleep(90)
+
+
 def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
     global KEY, REV
     name = data["action"]
     sid = str(data.get("id", ""))
+    if name == "syncVoice":
+        return sid, {"message": sync_voice()}
     if name == "connect":
         key = engine.clean(data["key"], 1024)
         if not key.isascii() or not all(32 < ord(c) < 127 for c in key):
@@ -591,7 +685,7 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
                 ]
             )
             result = dict(text=answer, engine="Local evidence")
-        elif name in ("begin", "reply", "stop"):
+        elif name in ("begin", "reply", "stop", "reviewVoice"):
             if name != "stop" and (s["status"] != "running" or s["mode"] == "sim"):
                 raise ValueError("Open a running volunteer or mixed study.")
             sessions = list(s["sessions"])
@@ -610,13 +704,23 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
                     (
                         i
                         for i, p in enumerate(sessions)
-                        if p["id"] == data["pid"] and p["mode"] == "live" and p["status"] == "active"
+                        if p["id"] == data["pid"] and p["mode"] == "live"
+                        and p["status"] == ("review" if name == "reviewVoice" else "active")
                     ),
                     None,
                 )
                 if pos is None:
                     raise ValueError("No open volunteer session.")
-                if name == "stop":
+                if name == "reviewVoice":
+                    accept = data["accept"]
+                    if type(accept) is not bool or sessions[pos].get("channel") != "elevenlabs":
+                        raise ValueError("Review an ElevenLabs interview.")
+                    if accept and sum(q["mode"] == "live" and q["status"] in ("usable", "active")
+                                      for q in sessions) >= s["target"]:
+                        raise ValueError("All interview slots are filled.")
+                    p = dict(sessions[pos], status="usable" if accept else "rejected",
+                             reason="" if accept else "Excluded during voice review", reviewed=time.time())
+                elif name == "stop":
                     p = {
                         **sessions[pos],
                         "status": "withdrawn",
@@ -689,9 +793,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        extra = ""
+        if urlsplit(self.path).path == "/static/voice.html":
+            extra = ("; script-src 'self' https://cdn.jsdelivr.net blob: 'wasm-unsafe-eval'; "
+                     "worker-src 'self' blob:; connect-src 'self' https://api.elevenlabs.io "
+                     "wss://api.elevenlabs.io blob: data:; media-src 'self' blob: data:")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'" + extra,
         )
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -728,13 +837,25 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return self.respond({}, 403)
-        if self.path not in ("/api/action", "/api/interview/respond"):
+        if self.path not in ("/api/action", "/api/interview/respond", "/api/voice", "/api/voice/config"):
             return self.respond({}, 404)
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if self.headers.get_content_type() != "application/json" or not 0 < length <= 150000:
                 raise ValueError("Expected a small JSON request.")
             payload = json.loads(self.rfile.read(length))
+            if self.path == "/api/voice/config":
+                with LOCK:
+                    s = study(payload["invite"].split("_")[0])
+                    voice.cohort(s, payload["invite"])
+                    if s["mode"] == "sim" or s["status"] != "running":
+                        raise ValueError("This study is not accepting voice interviews.")
+                    index = payload["invite"].partition("_c")[2]
+                    return self.respond(cohort_context(s, int(index) if index else None)[2])
+            if self.path == "/api/voice":
+                if payload.get("consent") is not True:
+                    raise ValueError("Consent required.")
+                return self.respond(save_voice(payload))
             if self.path == "/api/interview/respond":
                 return self.respond(interview_turn(payload))
             sid, result = command(payload)
@@ -780,6 +901,7 @@ def main():
         threading.Thread(target=TELEGRAM.poll, daemon=True).start()
         print("Telegram enabled for @volcanointerviewbot", flush=True)
     threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=voice_worker, daemon=True).start()
     print(f"Fieldwork ready at http://127.0.0.1:{args.port}/", flush=True)
     if args.open:
         webbrowser.open(f"http://127.0.0.1:{args.port}/")

@@ -328,6 +328,52 @@ class TestIntegration(unittest.TestCase):
         self.assertNotIn("telegramKey", sessions[0])
         self.assertEqual(self.view(sid)["stats"]["live"]["usable"], 1)
 
+    def test_voice_and_telegram_share_cohort(self):
+        sid = self.create("live")
+        invite = sid + "_c0"
+        code, _ = server.telegram_study(invite)
+        group = self.view(sid)["cohorts"][0]["name"]
+        data = dict(channel="telegram", session_id="chat", invite_code=code, update_id=1, consent=True)
+        server.interview_turn(data)
+        for n, answer in enumerate(["Free at the office pantry", "I ate a banana instead.",
+                                    "Three times last week.", "My employer covered it.", "A banana."], 2):
+            server.interview_turn(dict(data, response=answer, update_id=n))
+        payload = dict(id=sid, cid="conv_test", invite=invite, turns=[
+            dict(role="agent", message="Where did you get one?"),
+            dict(role="user", message="At our office pantry downstairs.")])
+        saved = server.save_voice(payload)
+        self.assertTrue(server.save_voice(payload)["duplicate"])
+        self.assertEqual(self.view(sid)["voiceGroups"][0]["count"], 1)
+        self.act("reviewVoice", sid, pid=saved["pid"], accept=True)
+        server.initialize(self.path, seed=False)
+        combined = self.view(sid)["voiceGroups"][0]
+        self.assertEqual((combined["name"], combined["count"], combined["voice"], combined["telegram"]),
+                         (group, 2, 1, 1))
+        self.assertNotIn("downstairs", combined["url"])
+        self.assertIn("var_cohort_insights=", combined["url"])
+        self.assertEqual(self.view(sid)["voiceGroups"][1]["count"], 0)
+        with self.assertRaises(ValueError):
+            server.save_voice(dict(payload, invite=sid + "_c1"))
+
+    def test_voice_remote_sync(self):
+        sid = self.create("live")
+        sample = dict(agent_id=server.voice.AGENT, status="done")
+        listing = dict(conversations=[dict(sample, conversation_id="conv_" + str(i)) for i in range(4)])
+        def call(code, answer, local=False):
+            return dict(sample, conversation_initiation_client_data=dict(dynamic_variables=dict(
+                volkano_invite=code, volkano_local=local)), transcript=[
+                    dict(role="user", message=answer), dict(role="agent", message="When?"),
+                    dict(role="user", message="Yesterday after lunch")])
+        with patch("voice.key", return_value="test"), patch("voice.get", side_effect=[
+                listing, call(sid, "No"), call("other", "Yes"), call(sid, "Yes", True),
+                call(sid + "_c0", "Yes.")]):
+            self.assertIn("1 new", server.sync_voice())
+        s = self.view(sid)
+        self.assertEqual(len(s["sessions"]), 1)
+        self.assertEqual(s["sessions"][0]["status"], "review")
+        self.act("reviewVoice", sid, pid=s["sessions"][0]["id"], accept=False)
+        self.assertEqual(self.view(sid)["stats"]["live"]["usable"], 0)
+
     def test_telegram_plain_consent_and_generated_probe(self):
         sid = self.create("live")
         with patch.dict(os.environ, TELEGRAM_BOT_TOKEN="fixture"):

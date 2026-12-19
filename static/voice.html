@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Volkano-AI · Voice interview</title>
+  <link rel="stylesheet" href="/static/base.css">
+  <style>
+    body {display:block; margin:0; padding:clamp(16px,6vw,64px) 16px; overflow:auto}
+    main {max-width:640px; margin:auto}
+    article {padding:clamp(20px,5vw,40px)!important}
+    h1 {font-size:clamp(26px,5vw,36px);letter-spacing:-.035em;line-height:1.14;margin:22px 0}
+    p {font-size:16px;line-height:1.6;margin:16px 0}
+    header {color:var(--accent);font-weight:700;display:flex;align-items:center;gap:10px}
+    .wave {background:var(--soft);padding:8px;border-radius:50%;display:flex}
+    #status {color:var(--accent);font-size:14px;font-weight:600}
+    #log {max-height:42vh;overflow:auto}
+    #log p {font-size:15px;padding:12px 16px;border-radius:12px;background:var(--bg);margin:8px 0}
+    #log p.user {background:var(--soft);margin-left:12%}
+    [hidden] {display:none!important}
+    .controls {display:flex;flex-wrap:wrap;gap:10px}
+  </style>
+  <script defer src="/static/voice.js"></script>
+</head>
+<body>
+<main><article class="panel">
+  <header><span class="wave"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10v4m5-9v14m5-17v20m5-15v10m4-7v4"/></svg></span>Volkano-AI · Voice interview</header>
+  <h1 id="title">Preparing your interview…</h1>
+  <section id="intro">
+    <p>We’re a research company. Taking part is optional. Please leave out names, contact information and sensitive details.</p>
+    <p>ElevenLabs processes your voice and may retain audio and transcripts. We save the transcript locally for research and may use excerpts for AI analysis and reports.</p>
+    <p>You can withdraw before submitting. This discards the local transcript and does not erase provider records.</p>
+  </section>
+  <div id="log" role="log"></div>
+  <p id="status" role="status">Checking the study…</p>
+  <div class="controls">
+    <button class="btn primary" id="start" disabled>I agree · Start voice interview</button>
+    <button class="btn primary" id="save" hidden>Finish and submit</button>
+    <button class="btn" id="discard" hidden>Withdraw</button>
+  </div>
+</article></main>
+</body></html>

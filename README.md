@@ -22,6 +22,16 @@ When a batch finishes, Codex compares the usable answers with each hypothesis. F
 
 Choose a count to inspect the interviews. Support, against and mixed require an exact quote. Inconclusive means the answer did not settle the question. Pending answers have no verified classification yet. Repeated fictional scripts do not provide independent evidence. Use **Ask director** to see findings, gaps, a next step and interview links.
 
+### ElevenLabs voice and shared cohort findings
+
+Use [the agent setup prompt](docs/elevenlabs.md) before the first call. In a running volunteer or mixed study, open **Volunteer → Interviews by cohort**. Use **Start voice** for an interview on the server computer. The pinned ElevenLabs browser SDK loads from jsDelivr after consent. Allow microphone access, speak, then choose **Finish and submit**. Closing the tab without submitting loses the local transcript. Only the transcript is sent to Fieldwork. ElevenLabs handles audio under the agent's own retention settings.
+
+Use **Copy voice link** for remote participants. The URL includes the guide, study title, cohort details and themes as plain text. Use only participant-safe material. Copy new links as insights change. The original generic agent link lacks the study code. It cannot route a response to a cohort. **Copy Telegram link** routes chat responses to the same cohort when Telegram is enabled.
+
+For remote import, add a restricted conversation-read key as `ELEVENLABS_API_KEY` in the ignored `telegram-demo/.env` file. No restart is needed. The server checks every 90 seconds or when you choose **Sync voice**. The check reads up to 250 recent calls for this agent since the earliest running volunteer launch. It imports tagged completed calls for running studies with a clear first affirmative response and a subsequent answer. It skips local calls, untagged calls and explicit stop commands. Use a dedicated agent. A remote URL can be edited, so confirm the cohort and participation in review. Local calls work without this key for a public agent.
+
+Select **Review voice** and verify consent, cohort, completeness and duplicates before including a voice transcript. Approved answers feed Volunteer results and cohort themes alongside usable Telegram and web sessions. Only aggregate themes from the same cohort are passed to new interviews. Simulation is excluded. A conversation ID prevents repeated imports. People using two channels cannot be matched automatically.
+
 ### Telegram volunteer interviews
 
 For manual outreach, add a Telegram contact to the audience. Open the chat yourself and use **Add volunteer** for the opt-in interview. Saving the contact sends no message. To enable the automated bot, follow these steps.

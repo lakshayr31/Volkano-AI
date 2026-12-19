@@ -747,7 +747,15 @@ def _advance(s, session, now):
             reason = evaluate(p, s["questions"])
             p.update(status="rejected" if reason else "usable", ended=now, reason=reason)
     else:
-        p["transcript"].append(dict(role="assistant", text=question))
+        message = dict(role="assistant", text=question)
+        if not any(q["text"] == question and q["kind"] != "conditional" for q in s["questions"]):
+            reason = (
+                "Test the comparison suggested by the previous batch."
+                if label == "Comparison"
+                else "Rehearse a follow-up outside the fixed questions."
+            )
+            message.update(adaptive=True, engine="Simulation", reason=reason)
+        p["transcript"].append(message)
     return p
 
 

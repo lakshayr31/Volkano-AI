@@ -86,8 +86,11 @@ async function route(){
     catch(e){history.replaceState(null,'',lastHash||'#home');toast(e.message);return}
   }
   close()
-  const [page,id,lane]=hash.slice(1).split('/')
+  let [page,id,lane]=hash.slice(1).split('/')
   const study=F.state?.studies.find(s=>s.id===id)
+  if(['brief','drafting'].includes(study?.phase)&&!['setup','home','experiments','context'].includes(page)){
+    page='setup';history.replaceState(null,'','#setup/'+id)
+  }
   if(id!==F.id&&study) F.mode=study.mode==='live'?'live':'sim'
   if(study?.mode==='both' && ['live','sim'].includes(lane))F.mode=lane
   if(study?.mode==='both' && ['live','report'].includes(page) && !lane)history.replaceState(null,'',hash+'/'+F.mode)

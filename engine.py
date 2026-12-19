@@ -29,6 +29,7 @@ CITIES = [
     "Patna",
 ]
 DRAFT = {
+    "methodology",
     "title",
     "topic",
     "objective",
@@ -180,9 +181,9 @@ def edit(s, patch):
     if not isinstance(patch, dict):
         raise ValueError("Expected a study draft.")
     out = {k: v for k, v in patch.items() if k in DRAFT and s.get(k) != v}
-    for k in ("title", "objective", "topic", "query", "language", "prompt"):
+    for k in ("title", "objective", "topic", "query", "language", "prompt", "methodology"):
         if k in out:
-            out[k] = clean(out[k], 2000 if k in ("objective", "prompt") else 600)
+            out[k] = clean(out[k], 2000 if k in ("objective", "prompt", "methodology") else 600)
     n = int(out.get("target", s["target"]))
     if not 2 <= n <= 100:
         raise ValueError("Choose a target of 2–100.")
@@ -204,6 +205,8 @@ def edit(s, patch):
             if not isinstance(out[k], list) or not 1 <= len(out[k]) <= 15:
                 raise ValueError(f"Supply 1–15 {k}.")
             out[k] = [clean(q) for q in out[k]]
+            if k == "hypotheses" and len({h.casefold() for h in out[k]}) != len(out[k]):
+                raise ValueError("Each hypothesis must be distinct.")
     if "cohorts" in out or "target" in out:
         cohorts = copy.deepcopy(out.get("cohorts", s["cohorts"]))
         if not isinstance(cohorts, list) or not 1 <= len(cohorts) <= min(n, 20):
@@ -258,6 +261,11 @@ def edit(s, patch):
             else profile
             for profile in s["profiles"]
         ]
+    if "cohorts" in out and s.get("contacts"):
+        valid = {c["name"] for c in out["cohorts"]}
+        out["contacts"] = [p if p["cohort"] in valid else {**p, "cohort": ""} for p in s["contacts"]]
+    if out and s.get("planReview"):
+        out["planReview"] = None
     return out
 
 
@@ -336,14 +344,18 @@ def respond(s, p, text, skip=False, *, generated_probe=None):
     fields = p["fields"]
     idx = p["index"]
     probe = ""
+    reason = "Explore the detail raised in the last answer."
+    source = "Local"
     if not skip:
         if "free" in low or "no cost" in low:
             fields["Personal cost"] = "₹0"
         if any(w in low for w in ("pantry", "office", "workplace", "employer")):
             fields["Setting"] = "Workplace"
+            reason = "Check whether access at work changes the choice."
             probe = "What happened the last time it wasn’t available at work?"
         elif any(w in low for w in ("expensive", "price", "costly", "too much")):
             fields["Price mentioned"] = "Yes"
+            reason = "Check which alternative shaped the price comparison."
             probe = "What did you compare the price with, and what did you actually choose?"
         elif any(w in low for w in ("taste", "flavour", "sweet", "bitter")):
             fields["Taste mentioned"] = "Yes"
@@ -351,15 +363,33 @@ def respond(s, p, text, skip=False, *, generated_probe=None):
         elif "blinkit" in low or "zepto" in low:
             fields["Channel"] = "Blinkit" if "blinkit" in low else "Zepto"
             probe = "Which other options did you look at before ordering?"
+        elif any(w in low for w in ("instagram", "influencer", "reel", "youtube")):
+            probe = "What did you do after seeing it there?"
+            reason = "Distinguish discovery from a decision to purchase."
+        elif any(
+            w in low for w in ("partner", "friend", "wife", "sister", "father", "mother", "husband")
+        ):
+            probe = "What changed, if anything, after hearing their opinion?"
+            reason = "Check the influence of a recommendation on the decision."
         if p["city"] == "Unknown":
             for c in geography(text):
                 fields["City"] = p["city"] = c
         if not p.get("probing") and not p.get("retried"):
             fields["Q" + str(idx + 1)] = text[:120]
     if generated_probe is not None:
-        probe = generated_probe
-    if probe and not p.get("probing") and not any(t["text"] == probe for t in turns):
-        turns.append(dict(role="assistant", text=probe))
+        source = "Codex"
+        if isinstance(generated_probe, dict):
+            probe = generated_probe.get("text", "")
+            reason = (
+                generated_probe.get("reason")
+                or "Explore the specific choice described in the last answer."
+            )
+        else:
+            probe = generated_probe
+    asked = {t["text"].strip().casefold() for t in turns if t["role"] == "assistant"}
+    asked.update(q["text"].strip().casefold() for q in s["questions"])
+    if probe and not p.get("probing") and not p.get("retried") and probe.strip().casefold() not in asked:
+        turns.append(dict(role="assistant", text=probe, adaptive=True, engine=source, reason=reason))
         p.update(probing=True, canSkip=True)
         return p
     answers = " ".join(t["text"].lower() for t in turns if t["role"] == "user")
@@ -373,18 +403,39 @@ def respond(s, p, text, skip=False, *, generated_probe=None):
         ):
             continue
         p.update(index=i, canSkip=q["kind"] != "required", probing=False)
-        turns.append(dict(role="assistant", text=q["text"]))
+        follow = (
+            dict(
+                adaptive=True, engine="Branch", reason="An earlier answer matched the guide’s condition."
+            )
+            if q["kind"] == "conditional"
+            else {}
+        )
+        turns.append(dict(role="assistant", text=q["text"], **follow))
         return p
     next_probe = p.pop("nextProbe", "")
     if next_probe and not any(t["text"] == next_probe for t in turns):
         p.update(probing=True, canSkip=True)
-        turns.append(dict(role="assistant", text=next_probe))
+        turns.append(
+            dict(
+                role="assistant",
+                text=next_probe,
+                adaptive=True,
+                engine="Batch review",
+                reason="A previous batch raised this comparison.",
+            )
+        )
         return p
     reason = research.evaluate(p, s["questions"])
     if reason and not p.get("retried"):
         p.update(retried=True, canSkip=False)
         turns.append(
-            dict(role="assistant", text="Could you describe one specific occasion in your own words?")
+            dict(
+                role="assistant",
+                text="Could you describe one specific occasion in your own words?",
+                adaptive=True,
+                engine="Local",
+                reason="A specific example is still missing.",
+            )
         )
         return p
     p.update(status="rejected" if reason else "usable", reason=reason, ended=time.time())

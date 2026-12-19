@@ -9,14 +9,23 @@ Double-click **Start Fieldwork.command** on macOS or run `python3 server.py --op
 1. Open **Protein bars at work**. Edit the guide or preview a question. A reply about a free office pantry prompts a question about what happens when the bars run out.
 2. Choose **Find respondents**. Check geography, income, age and groups. The fictional panel is separate from Crustdata search.
 3. Choose **Launch research → Simulation + volunteer**. **Finish batch** accelerates the rehearsal. In **Reviews**, open the source interview that prompted the comparison of free access with personal purchases.
-4. Use **Try interview** for an opt-in volunteer on this Mac. Switch between **Volunteer** and **Simulation** to show the separate counts. Open **View report** to inspect quotes and use **Ask your research**.
+4. Use **Add volunteer** for an opt-in volunteer on this Mac. Switch between **Volunteer** and **Simulation** to show the separate counts. Open **View report** to inspect quotes and use **Ask your research**.
 5. In **Context & AI**, create a linked study. A linked study starts with zero responses.
 
-For a new prompt try “Why do Pune cyclists buy helmets in stores instead of ordering online? Interview 12 people.” Wait for the Codex draft to replace the local starting guide. The installed, signed-in Codex CLI handles study design, refinements and optional analysis. Set `FIELDWORK_OFFLINE=1` to disable Codex. Local rules handle form branching, quality checks, theme counts and batch decisions. The simulator reuses fictional scripts. Its results are only for rehearsing the workflow.
+For a new prompt try “Why do Pune cyclists buy helmets in stores instead of ordering online? Interview 12 people.” Answer the brief in chat or choose **Create methodology** to finish early. The guide appears only when the draft is ready. Edit hypotheses and questions, review the plan, then choose which suggested changes to apply. The installed, signed-in Codex CLI handles study design, refinements and optional analysis. Set `FIELDWORK_OFFLINE=1` to disable Codex. Local rules handle form branching, quality checks, theme counts and batch decisions. The simulator reuses fictional scripts. Its results are only for rehearsing the workflow.
 
 ## Connections and data
 
+### Hypotheses and director reviews
+
+When a batch finishes, Codex compares the usable answers with each hypothesis. For earlier studies, open **Live → Hypotheses → Analyse hypotheses** or use the same action in **Report**. Fieldwork sends the hypothesis text and redacted answer turns in groups of the configured batch size. Results are cached in the local CSV. Refreshing the page never starts a job.
+
+Choose a count to inspect the interviews. Support, against and mixed require an exact quote. Inconclusive means the answer did not settle the question. Pending answers have no verified classification yet. Repeated fictional scripts do not provide independent evidence. Use **Ask director** to see findings, gaps, a next step and interview links.
+
 ### Telegram volunteer interviews
+
+For manual outreach, add a Telegram contact to the audience. Open the chat yourself and use **Add volunteer** for the opt-in interview. Saving the contact sends no message. To enable the automated bot, follow these steps.
+
 
 1. Set `TELEGRAM_BOT_TOKEN` in the environment or copy `telegram-demo/.env.example` to `telegram-demo/.env` and fill in the token for @volcanointerviewbot. Never commit the token.
 2. Close any existing Fieldwork server and other pollers for this bot. On Windows double-click **Start Telegram.cmd**. Otherwise run `python3 server.py --telegram --open`. Leave the process running. Without the flag Telegram stays off.
@@ -40,7 +49,7 @@ Open **Crustdata → Connect**, paste your key, select **Save on this Mac** and 
 
 You can also edit `.env` next to `server.py` and set `CRUSTDATA_API_KEY=your_key_here`. Remove that line to forget the saved key. Exported `CRUSTDATA_API_KEY` or `CRUSTDATA_TOKEN` values take precedence at startup. Never share this file or upload it with your project.
 
-**Search Crustdata** explicitly requests 1–10 professional profiles with [Person Search](https://docs.crustdata.com/person-docs/search/reference). It can consume credits. Screen for buying behaviour and income separately. No invitation, message or call is sent.
+**Search Crustdata** explicitly requests 1–100 professional profiles with [Person Search](https://docs.crustdata.com/person-docs/search/reference). It can consume credits. Screen for buying behaviour and income separately. No invitation, message or call is sent.
 
 The local, unencrypted `data/fieldwork.csv` holds append-only events, including prompts, profiles, answers, edits and decisions. Avoid sensitive information. Codex receives the research brief and brand context for design, and selected answer excerpts for analysis. Preview answers are unsaved. The server binds to loopback only. This is a single-user demo.
 
@@ -48,13 +57,13 @@ Use `python3 server.py --empty --csv data/blank.csv --port 8766` for a separate 
 
 ## Find and screen new people
 
-Open **Audience** and choose a search strategy. Codex proposes three routes for each brief. If its output is incomplete or the CLI is offline, local rules generate the suggestions. The active card shows the reason for searching, a professional signal, a screening question and an editable query.
+Open **Audience** and choose one or more search strategies. Codex proposes three routes for each brief. If its output is incomplete or the CLI is offline, local rules generate the suggestions. The active card shows the reason for searching, a professional signal, a screening question and an editable query.
 
 - **Core audience** starts with relevant roles and cities in India.
 - **Category interest** uses professional profile terms as a proxy. This version does not search social posts.
 - **Comparison** varies an observable attribute, such as employer size, to test an alternative explanation.
 
-Each **Search Crustdata** click runs only the selected query. The default is one profile. Use search history and the strategy filter to compare sources. Results accumulate by person ID in each study. A prospect can match several searches without counting as an interview.
+**Search Crustdata** splits the total profile limit across selected queries. A target of 30 across three strategies requests 10 profiles each. Duplicates or partial results can leave fewer unique profiles. Select multiple profiles or all filtered results to assign a proposed cohort together. Use search history and the strategy filter to compare sources. Results accumulate by person ID in each study. A prospect can match several searches without counting as an interview.
 
 Select a profile to propose a cohort or request [People Enrichment](https://docs.crustdata.com/person-docs/enrichment/reference). Confirm one person at a time. An older profile without a professional URL needs one extra ID lookup, disclosed before confirmation. Both calls may use credits. Fieldwork caches matched and unmatched results across studies in this workspace. An interrupted request can still incur a charge. Check provider usage before retrying.
 

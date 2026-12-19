@@ -1,10 +1,12 @@
 // Workspace views keep filters local. Persist study edits through the shared CSV server.
+import {bindDesign} from './design.js'
+export {setup} from './design.js'
+
 const esc = value => window.F.esc(String(value ?? ''))
 const icon = (name, size=17) => window.F.icon(name,size)
 const byId = id => document.getElementById(id)
 const all = (selector, node=document) => [...node.querySelectorAll(selector)]
-const ui = {prompt:'', status:'all', search:'', running:false, tab:'', group:'', filter:'', ignored:new Set()}
-const chatDrafts=new Map()
+const ui = {prompt:'', status:'all', search:'', running:false, tab:'', group:'', filter:''}
 const searchDrafts=new Map()
 const statuses = {draft:'Draft',running:'Running',paused:'Paused',complete:'Complete'}
 const stages = {setup:'Design',audience:'Audience',live:'Live',report:'Report'}
@@ -24,7 +26,12 @@ const progress = (value,total) => `<div class="progress"><i style="width:${perce
 const shortTime = t => new Date(t*1000).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})
 const actionButton = (name,label,style='') => `<button type="button" data-w="${name}" class="btn ${style}">${label}</button>`
 const tool = (name,label,svg,disabled=false) => `<button type="button" class="w-icon" data-w="${name}" title="${label}" aria-label="${label}" ${disabled?'disabled':''}>${icon(svg,15)}</button>`
-const field = (label,attrs,value) => `<label class="w-field">${esc(label)}<input class="input" ${attrs} value="${esc(value)}"></label>`
+const planning = s => ['brief','drafting'].includes(s.phase)
+const studyTitle = s => {
+  if(!planning(s))return s.title
+  const text=s.prompt?.trim()||'New research brief'
+  return text.length<=76?text:text.slice(0,76).replace(/\s+\S*$/,'')+'…'
+}
 const logo = '<svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#086759"/><path d="M7 9h18M7 14h13m-13 5h8m-8 5h3" stroke="#e8fff4" stroke-width="2.7" stroke-linecap="round"/><path d="M17 24l8-8" stroke="#a7e6bc" stroke-width="2.7" stroke-linecap="round"/></svg>'
 
 function studyHeader(s,page){
@@ -32,13 +39,14 @@ function studyHeader(s,page){
   const source = s.mode==='live'?'Volunteer':s.mode==='both'?'Simulation + volunteer':'Simulation'
   return `<header class="w-study">
     <div class="row w-between">
-      <h1>${esc(s.title)}</h1>
+      <h1>${esc(studyTitle(s))}</h1>
       <div class="row w-tight w-wrap">${s.demo?tag('Demo study','w-amber'):''}${badge(s.status)}
       ${showMetrics?tag(source):''}</div>
     </div>
     <nav class="w-stepnav" aria-label="Study">
       ${Object.entries(stages).map(([key,label])=>{
         const caption = icon({setup:'file',audience:'users',live:'activity',report:'chart'}[key],16)+label
+        if(key==='audience'&&planning(s))return `<span aria-disabled="true" title="Finish the research design first">${caption}</span>`
         return !showMetrics && ['live','report'].includes(key)?`<span title="Launch research first">${caption}</span>`:
           `<a href="#${key}/${encodeURIComponent(s.id)}" ${key===page?'aria-current="page"':''}>${caption}</a>`
       }).join('')}
@@ -59,7 +67,7 @@ export function shell(state,content){
       <a class="w-brand row" href="#context" title="Edit brand context"><b class="w-avatar">${esc(brand.slice(0,1).toUpperCase())}</b><span class="w-grow">${esc(brand)}<small>Brand workspace</small></span>${icon('chevron-right',15)}</a>
       <nav aria-label="Main">${nav.map(([key,svg,label])=>`<a href="#${key}" ${active===key?'aria-current="page"':''}>${icon(svg,18)}${label}${key==='experiments'?`<span class="w-count">${state.studies.length}</span>`:''}</a>`).join('')}</nav>
       ${recent.length?`<div class="w-recent"><h4 class="eyebrow">Recent studies</h4>
-        ${recent.map(item=>`<a href="#${route(item)}" class="row" ${item.id===id?'aria-current="page"':''} title="${esc(item.title)}"><i class="w-dot ${esc(item.status)}"></i><span class="w-truncate">${esc(item.title)}</span></a>`).join('')}</div>`:''}
+        ${recent.map(item=>`<a href="#${route(item)}" class="row" ${item.id===id?'aria-current="page"':''} title="${esc(studyTitle(item))}"><i class="w-dot ${esc(item.status)}"></i><span class="w-truncate">${esc(studyTitle(item))}</span></a>`).join('')}</div>`:''}
       <div class="w-services">
         <button type="button" class="w-provider" data-w="codex">${icon('bot')} Codex CLI <small class="${state.codex?'on':''}">${state.codex?'Available':'Local rules'}</small></button>
         <button type="button" class="w-provider" data-w="connect">${icon('globe')} Crustdata <small class="${state.crust?'on':''}">${state.crust?'Configured':'Connect'}</small></button>
@@ -69,7 +77,7 @@ export function shell(state,content){
       <div class="row w-top">
         <button class="w-mobile w-icon" type="button" data-w="menu" aria-controls="w-nav" aria-expanded="false" aria-label="Open navigation">${icon('menu',21)}</button>
         <a class="w-crumb-extra" href="#home">Workspace</a><span class="w-crumb-extra">${icon('chevron-right',14)}</span>
-        ${s?`<a href="#experiments">Experiments</a>${icon('chevron-right',14)}<b class="w-truncate">${esc(s.title)}</b>`:`<b>${nav.find(([key])=>key===active)?.[2]||'Home'}</b>`}
+        ${s?`<a href="#experiments">Experiments</a>${icon('chevron-right',14)}<b class="w-truncate">${esc(studyTitle(s))}</b>`:`<b>${nav.find(([key])=>key===active)?.[2]||'Home'}</b>`}
         <div class="row w-top-actions">
           <span class="w-clock row w-small">${icon('calendar',15)}${new Date().toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',timeZone:'Asia/Kolkata'})}</span>
           ${page!=='home'?actionButton('new',icon('plus',15)+' New study','small'):''}
@@ -111,10 +119,11 @@ function card(s){
     <div class="w-card-title"><span class="w-card-art ${tone}">${icon(svg,19)}</span>
       <div class="row w-tight">${s.demo?tag('Demo','w-amber'):''}${badge(s.status)}</div>
     </div>
-    <div class="w-card-core"><h3>${esc(s.title)}</h3>
-      <span class="row muted w-small">${icon('layers',14)} ${s.cohorts.length} cohorts · ${s.batch} per batch</span>
+    <div class="w-card-core"><h3>${esc(studyTitle(s))}</h3>
+      ${planning(s)?`<span class="row muted w-small">${icon('message',14)} ${s.phase==='brief'?'Clarifying the research question':'Preparing the study design'}</span>`:
+      `<span class="row muted w-small">${icon('layers',14)} ${s.cohorts.length} cohorts · ${s.batch} per batch</span>`}
     </div>
-    ${draft?`<div class="row w-between w-small muted"><span>${s.questions.length} questions</span><span>Target · ${s.target} interviews</span></div>`:
+    ${planning(s)?'':draft?`<div class="row w-between w-small muted"><span>${s.questions.length} questions</span><span>Target · ${s.target} interviews</span></div>`:
       (s.mode==='both'?['sim','live']:[s.mode]).map(m=>statsLine(s,m)).join('')}
     <div class="row w-between w-card-foot"><span>${shortTime(s.updated)} IST</span>
       <span class="w-link">${({draft:'Review brief',complete:'See report',running:'View live',paused:'Review pause'})[s.status]}${icon('arrow-right',15)}</span></div>
@@ -122,7 +131,7 @@ function card(s){
 }
 function cards(state){
   const filter=window.F.page==='experiments'?ui.search.trim().toLowerCase():''
-  const items=sorted(state).filter(s=>(ui.status==='all'||s.status===ui.status) && [s.title,s.prompt].join(' ').toLowerCase().includes(filter))
+  const items=sorted(state).filter(s=>(ui.status==='all'||s.status===ui.status) && [studyTitle(s),s.prompt].join(' ').toLowerCase().includes(filter))
   if(!items.length) return `<div class="panel w-empty">${state.studies.length?'No matching experiments':'No experiments yet'}</div>`
   return items.map(card).join('')
 }
@@ -139,83 +148,6 @@ export function home(state){
     </div>
   </div>
   <div id="w-cards" class="w-study-grid">${cards(state)}</div>`
-}
-
-function feedback(text) {
-  if (ui.ignored.has(text)) return ''
-  if (/don['’]?t you|wouldn['’]?t|isn['’]?t|don.t you agree|surely|obviously|too expensive|why do you (love|hate)|how much do you love|do you agree/i.test(text)) {
-    return /price|cost|expensive|afford/i.test(text)?
-      'How did the price compare with the alternatives you considered?':
-      'How would you describe your experience the last time you used this product?'
-  }
-  if (/would you (buy|purchase|recommend)/i.test(text)) return 'What did you choose the last time you had that need, and why?'
-  return ''
-}
-function suggestion(q) {
-  const alternative=feedback(q)
-  return alternative?`<div class="w-note"><b>Try a neutral, experience-based question</b>
-    ${esc(alternative)}<div class="row" style="margin-top:8px">${actionButton('accept','Accept suggestion','small')}${actionButton('dismiss','Keep original','small')}</div></div>`:''
-}
-function question(q,i,size,locked){
-  return `<div class="w-question">
-    <div class="row w-between"><div class="row"><span class="eyebrow">Q${i+1}</span>
-      <select class="input" name="kind" aria-label="Question ${i+1} rule">${['required','optional','conditional'].map(v=>`<option value="${v}" ${q.kind===v?'selected':''}>${v[0].toUpperCase()+v.slice(1)}</option>`).join('')}</select></div>
-      ${locked?'':`<span>${tool('up','Move up','arrow-up',i===0)}${tool('down','Move down','arrow-down',i===size-1)}${tool('delete','Remove question','trash',size<2)}</span>`}</div>
-    <textarea rows="2" class="input" name="question" aria-label="Question ${i+1}" placeholder="Ask about a recent experience…" required>${esc(q.text)}</textarea>
-    <input class="input" name="when" aria-label="Ask when" placeholder="Ask when they mention…" value="${esc(q.when)}" ${q.kind==='conditional'?'required':'hidden'}>
-    <div class="w-feedback">${locked?'':suggestion(q.text)}</div>
-  </div>`
-}
-function chat(s,locked){
-  const codex=window.F.state.codex
-  const food=/protein|bar\b|snack/i.test(s.prompt)
-  const ideas=food?['Focus on consumption','Focus on purchase','Include Pune']:['Compare repeat buyers','Include Mumbai','Interview 50 people']
-  return `<div class="panel w-chat">
-    <div class="row w-between w-chat-header"><h3>${icon('sparkles')} Research brief</h3>${tag(({pending:'Codex drafting…',ready:'Codex CLI',error:'Local draft',local:'Local draft'})[s.ai]||'Local draft',s.ai==='ready'?'w-ready':'')}</div>
-    <div class="w-chat-body">
-    ${(s.chat.length?s.chat:[{role:'user',text:s.prompt}]).map(t=>`<div class="w-bubble ${t.role==='user'?'user':''}">${esc(t.text)}</div>`).join('')}
-    ${s.note&&s.ai!=='pending'?`<span class="w-small muted w-overflow">${esc(s.note)}</span>`:''}
-    </div>
-    ${locked?'':`<div class="w-suggestions">${ideas.map(t=>`<button type="button" data-hint="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-    <form class="stack w-chat-input" id="w-chat">
-      <textarea class="input" rows="2" maxlength="1500" placeholder="Clarify your objective or adjust the sample…" name="text" aria-label="Refine your study" required>${esc(chatDrafts.get(s.id))}</textarea>
-      <div class="row w-between w-chat-actions">
-        <button type="submit" class="btn small primary" ${codex?'formnovalidate title="Leave the message blank to review the full guide"':''}>${codex?'Ask Codex':'Send'} ${icon('send',14)}</button>
-        ${codex?'<button type="submit" name="local" class="w-link" title="Apply city or sample changes instantly">Apply locally</button>':''}
-      </div>
-    </form>`}
-  </div>`
-}
-export function setup(s){
-  const locked=s.status!=='draft'
-  return `<div class="w-brief">${chat(s,locked)}
-    <form id="w-design" class="stack w-guide">
-      ${!locked&&s.ai==='pending'?'<div class="w-note w-pending" role="status"><b>Codex is drafting your study…</b>The plan updates automatically. Saving manual edits cancels this update.</div>':''}
-      ${s.source?`<p class="w-note">${icon('link',14)} ${esc(s.source)}</p>`:''}
-      <fieldset class="stack" style="padding:0;margin:0;border:0" ${locked?'disabled':''}>
-        <section class="panel stack">
-          <div class="row w-between"><h2>Research plan</h2>${tag(locked?'Read only':'Editable draft')}</div>
-          <label class="w-field">Research objective<textarea name="objective" class="input" rows="2" required>${esc(s.objective)}</textarea></label>
-          <div class="w-form-grid">
-            ${field('Interview target','name="target" type="number" min="2" max="100" required',s.target)}
-            ${field('Batch size','name="batch" type="number" min="1" max="'+s.target+'" required',s.batch)}
-            ${field('Language','name="language" list="w-languages" required',s.language)}
-            <datalist id="w-languages"><option>English</option><option>Hindi</option><option>Hinglish</option></datalist>
-          </div>
-          <label class="w-field">Hypotheses · one per line<textarea class="input" name="hypotheses" required rows="${Math.max(3,s.hypotheses.length)}">${esc(s.hypotheses.join('\n'))}</textarea></label>
-          <div class="row w-wrap">${s.cohorts.map(c=>tag(c.name+' · '+c.target)).join('')}</div>
-        </section>
-        <section class="panel stack">
-          <div class="row w-between"><h2>Interview guide</h2>${!locked?actionButton('add',icon('plus',15)+' Add question','small'):''}</div>
-          <div class="w-questions">${s.questions.map((q,i)=>question(q,i,s.questions.length,locked)).join('')}</div>
-        </section>
-      </fieldset>
-      <div class="row w-between w-save">
-        <a class="btn small" href="#preview/${encodeURIComponent(s.id)}">${icon('eye',15)} Preview interview</a>
-        <div class="row w-tight w-wrap">${locked?'':actionButton('save','Save draft','small')}
-        <a class="btn primary" href="#audience/${encodeURIComponent(s.id)}">${locked?'Audience':'Find respondents'} ${icon('arrow-right',15)}</a></div>
-      </div>
-    </form></div>`
 }
 
 const palette=['#157464','#83be9e','#7b8abc','#edb670','#b8a1cf','#65a7b4']
@@ -291,14 +223,27 @@ function rosterSummary(s){
 
 // Keep each unsent search in this tab. A prospective search never patches the study design.
 function discoveryDraft(s){
-  if(!searchDrafts.has(s.id))searchDrafts.set(s.id,{queries:new Map(),limit:'1'})
-  const draft=searchDrafts.get(s.id)
   const paths=s.strategies||[]
-  const selected=paths.find(path=>path.id===draft.selected)||paths[0]
-  const suggested=selected?.query??s.query
-  const value=draft.queries.get(selected?.id)??suggested
-  return {draft,paths,selected,suggested,value}
+  const signature=JSON.stringify([s.target,paths.map(p=>[p.id,p.query])])
+  if(searchDrafts.get(s.id)?.signature!==signature){
+    searchDrafts.set(s.id,{
+      signature,queries:new Map(),selected:new Set(paths.map(p=>p.id)),
+      limit:String(Math.min(100,Math.max(paths.length,s.target))),errors:[]
+    })
+  }
+  return searchDrafts.get(s.id)
 }
+// Mirrors discover_many: allocate the total once, in card order.
+function splitSearch(s,draft){
+  const total=Number(draft.limit)
+  const selected=s.strategies.filter(path=>draft.selected.has(path.id))
+  const n=selected.length
+  const error=!n?'Select at least one strategy.':
+    !Number.isInteger(total)||total<n||total>100?('Choose a total of '+n+' to 100 profiles.'):''
+  const counts=new Map(selected.map((path,i)=>[path.id, error?0:Math.floor(total/n)+(i<total%n?1:0)]))
+  return {error,counts,selected,total}
+}
+const profileCount=n=>n+' profile'+(n===1?'':'s')
 function searchTitle(match){
   const title=match.title||'Custom search'
   return match.strategy==='batch'?'Next batch · '+title:title
@@ -316,29 +261,36 @@ function searchHistory(runs,profile=false){
     </div>`).join('')}</details>`
 }
 function discoveryForm(s){
-  const {draft,paths,selected,suggested,value}=discoveryDraft(s)
+  const draft=discoveryDraft(s)
+  const {counts}=splitSearch(s,draft)
   return `<form class="stack" id="w-discover">
-    ${selected?`<div class="w-paths" role="group" aria-label="Search strategy">
-      ${paths.map(path=>`<button type="button" data-path="${esc(path.id)}" aria-pressed="${selected===path}">
-        <strong>${esc(path.title)}</strong><span class="muted w-small">${esc(path.rationale)}</span>
-      </button>`).join('')}
-    </div>
-    <div class="w-path-info w-small">
-      <div><strong>${selected.id==='interest'?'Profile proxy · No social posts':'Profile signal'}</strong>${esc(selected.signal)}</div>
-      <div><strong>Ask during screening</strong>${esc(selected.screen)}</div>
-    </div>`:''}
-    <div class="stack w-tight">
-      <div class="row w-between w-small">
-        <label for="w-query">${selected?esc(selected.title)+' · ':''}Profile query</label>
-        <button type="button" class="w-link" id="w-reset-query" ${value===suggested?'hidden':''}>Restore suggestion</button>
-      </div>
-      <textarea id="w-query" rows="2" name="query" aria-label="Profile query" class="input" required minlength="2" maxlength="600">${esc(value)}</textarea>
+    <div class="w-paths" role="group" aria-label="Search strategies">
+      ${s.strategies.map((path,i)=>{
+        const checked=draft.selected.has(path.id)
+        const query=draft.queries.get(path.id)??path.query
+        return `<article class="w-path stack">
+          <label class="w-pick"><input type="checkbox" data-path="${esc(path.id)}" ${checked?'checked':''}>
+            <strong>${esc(path.title)}</strong><span class="badge w-ready" data-share>${profileCount(counts.get(path.id)||0)}</span>
+          </label>
+          <div class="w-small">${esc(path.rationale)}</div>
+          <div class="w-small muted">${esc(path.signal)}${path.id==='interest'?' · No social posts':''}</div>
+          <div class="stack w-tight w-query">
+            <div class="row w-between w-small"><label for="w-query-${i}">Profile query</label>
+              <button type="button" class="w-link" data-restore ${query===path.query?'hidden':''}>Restore suggestion</button></div>
+            <textarea id="w-query-${i}" class="input" name="query" aria-label="${esc(path.title)} profile query" rows="3" required minlength="2" maxlength="600" ${checked?'':'disabled'}>${esc(query)}</textarea>
+            <details class="w-small"><summary>Ask during screening</summary>${esc(path.screen)}</details>
+          </div>
+        </article>`
+      }).join('')}
     </div>
     <div class="row w-between">
-      <span class="muted w-small">Professional profiles only · Uses Crustdata credits · No outreach</span>
-      <div class="row w-wrap"><label class="row w-small">Max profiles <input aria-label="Profile limit" class="input" style="width:72px" type="number" min="1" max="10" name="limit" value="${esc(draft.limit)}" required></label>
+      <div class="stack w-tight"><strong id="w-split" aria-live="polite"></strong>
+        <span class="muted w-small">Uses Crustdata credits · No outreach · Overlapping profiles count once in the roster.</span>
+      </div>
+      <div class="row w-wrap"><label class="row w-small">Total profiles <input aria-label="Total profiles" class="input" style="width:80px" type="number" min="1" max="100" name="limit" value="${esc(draft.limit)}" required></label>
         <button type="submit" class="btn primary" ${window.F.state.crust?'':'disabled'}>${icon('search',15)} Search Crustdata</button></div>
     </div>
+    ${draft.errors.length?`<div class="w-note warn" role="alert">${draft.errors.map(esc).join('<br>')}</div>`:''}
   </form>${searchHistory(s.discoveryRuns)}`
 }
 const matchTitles=p=>[...new Set((p.matches||[]).map(searchTitle))]
@@ -359,21 +311,72 @@ function drawPool(s){
     return (ui.group===''||group===ui.group) && fields.join(' ').toLowerCase().includes(ui.filter.trim().toLowerCase())
   })
   if (!rows.length) return `<div class="w-empty">${records.length?'No matching profiles':sim?'No simulated participants':'No profiles yet · Run a Crustdata search'}</div>`
-  return `<table><thead><tr><th>Person</th><th>Role &amp; company</th><th>City</th><th>${sim?'Income':'Proposed cohort'}</th><th>${sim?'Cohort':'Profile detail'}</th><th></th></tr></thead>
-  <tbody>${rows.map(p=>`<tr><td><button type="button" data-person="${esc(p.id)}" class="w-link">${esc(p.name||'View profile')}</button>
+  const pick=!sim&&window.F.state.enrichment
+  return `<table><thead><tr>${pick?'<th class="w-check"><input type="checkbox" aria-label="Select all visible profiles" id="w-all-profiles"></th>':''}<th>Person</th><th>Role &amp; company</th><th>City</th><th>${sim?'Income':'Proposed cohort'}</th><th>${sim?'Cohort':'Profile detail'}</th><th></th></tr></thead>
+  <tbody>${rows.map(p=>`<tr>${pick?`<td class="w-check"><input type="checkbox" data-pick="${esc(p.id)}" aria-label="Select ${esc(p.name||'profile')}"></td>`:''}<td><button type="button" data-person="${esc(p.id)}" class="w-link">${esc(p.name||'View profile')}</button>
     ${!sim&&p.matches?.length?`<div class="w-matches">${matchTitles(p).map(t=>tag(t)).join('')}</div>`:''}</td>
   <td>${esc(p.role||'Unknown')}<br><small class="muted">${esc(p.company)}</small></td>
   <td>${esc(p.city||'Unknown')}</td><td>${esc(sim?p.income||'Unknown':proposedGroup(s,p)??'Unassigned')}</td>
   <td>${sim?esc(p.cohort):enriched(p)?tag('Enriched','w-ready'):tag(p.enrichment?'No match':'Basic')}</td>
   <td><button type="button" data-person="${esc(p.id)}" class="w-icon" aria-label="Review profile">${icon('chevron-right')}</button></td></tr>`).join('')}</tbody></table>`
 }
+function cohortOptions(s){
+  return `<option value="">Unassigned</option>${s.cohorts.map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}`
+}
+function bulkAssignment(s){
+  return `<form class="row w-between" id="w-bulk" hidden>
+    <strong aria-live="polite" id="w-selected"></strong>
+    <div class="row w-wrap">
+      <select class="input w-grow" name="cohort" aria-label="Proposed cohort for selected profiles" required>
+        <option disabled selected>Choose proposed cohort</option>${cohortOptions(s)}
+      </select>
+      <button class="btn small primary" type="submit" disabled>Apply to selected</button>
+    </div>
+  </form>`
+}
+function telegramPeople(s){
+  const contacts=s.contacts||[]
+  const bot=/^https:\/\/t\.me\/[a-z0-9_]+\?start=[a-z0-9_-]+$/i.test(s.telegramUrl)?s.telegramUrl:''
+  return `<section class="panel stack" id="w-telegram">
+    <div class="row w-between">
+      <div class="row w-wrap"><h3>${icon('send')} Telegram contacts</h3>${tag(contacts.length)}</div>
+      <div class="row w-wrap">${bot?`<a class="w-link" href="${esc(bot)}" target="_blank" rel="noopener noreferrer">Interview bot ${icon('external-link',14)}</a>`:''}
+        ${actionButton('contact',icon('plus',14)+' Add contact','small')}</div>
+    </div>
+    <p class="muted w-small">Add people you know. Opening a chat sends nothing. Only completed, accepted interviews count towards the target.</p>
+    ${contacts.length?`<div class="w-contact-list">${contacts.map(person=>{
+      const username=String(person.username||'').replace(/^@/,'')
+      const group=s.cohorts.some(c=>c.name===person.cohort)?person.cohort:''
+      return `<div class="row w-between">
+        <div class="row w-wrap"><strong>${esc(person.name)}</strong><span class="muted">@${esc(username)}</span>${tag(group?'Proposed · '+group:'Unassigned')}</div>
+        ${/^[a-z0-9_]+$/i.test(username)?`<a class="w-link" href="https://t.me/${encodeURIComponent(username)}" target="_blank" rel="noopener noreferrer">Open chat ${icon('external-link',14)}</a>`:''}
+      </div>`
+    }).join('')}</div>`:''}
+  </section>`
+}
+function addContact(s){
+  const F=window.F
+  ask('Add Telegram contact',`
+    <label class="w-field">Name<input class="input" name="name" maxlength="100" required></label>
+    <label class="w-field">Telegram username<input class="input" name="username" placeholder="@username" autocomplete="off" autocapitalize="none" maxlength="33" pattern="@?[A-Za-z][A-Za-z0-9_]{3,31}" title="Use 4–32 letters, numbers or underscores, starting with a letter." required></label>
+    <label class="w-field">Proposed cohort (optional)<select class="input" name="cohort">${cohortOptions(s)}</select></label>
+    <p class="w-small muted">Stored locally in this study. No message will be sent.</p>`,
+    'Add contact',async data=>{
+      await F.act('add_contact',s.id,{name:data.get('name').trim(),username:data.get('username').trim(),cohort:data.get('cohort')})
+      if(F.page!=='audience'||F.id!==s.id)return
+      F.close();F.render()
+      byId('w-telegram').scrollIntoView({block:'nearest'})
+      F.toast('Telegram contact saved')
+    })
+}
 export function audience(s){
+  if(planning(s))return '<p class="w-note">Finish your research design to choose an audience.</p>'
   if(ui.audience!==s.id) Object.assign(ui,{audience:s.id,tab:s.profiles.length||!s.demo?'profiles':'people',group:'',filter:'',match:''})
   const locked=s.status!=='draft'
   return `<div class="stack w-audience">
     <div class="row w-between">
       <div class="row w-wrap"><h2>Audience strategy</h2>${tag(s.target+' interviews')}${tag(s.cohorts.length+' cohorts')}</div>
-      <div class="row w-wrap">${locked?`<a class="btn primary" href="#live/${encodeURIComponent(s.id)}">View research ${icon('arrow-right')}</a>`:
+      <div class="row w-wrap">${actionButton('contacts',icon('send',15)+' Telegram · '+(s.contacts?.length||0),'small')}${locked?`<a class="btn primary" href="#live/${encodeURIComponent(s.id)}">View research ${icon('arrow-right')}</a>`:
         actionButton('refine',icon('sparkles',15)+' Refine audience')+actionButton('launch','Launch research '+icon('arrow-right'),'primary')}</div>
     </div>
     <section class="panel stack">
@@ -395,9 +398,11 @@ export function audience(s){
       <div class="row w-wrap"><div id="w-match">${matchFilter(s)}</div>
       <input type="search" id="w-person-search" class="input" style="max-width:220px" value="${esc(ui.filter)}" placeholder="Search people or companies" aria-label="Search people"></div></div>
       <div id="w-pool-hint"></div>
+      ${bulkAssignment(s)}
       <div id="w-people" class="w-people">${drawPool(s)}</div>
       <div id="w-coverage">${rosterSummary(s)}</div>
     </section>
+    ${telegramPeople(s)}
   </div>`
 }
 
@@ -429,76 +434,61 @@ function ask(title,fields,button,run){
   }
   return form
 }
-function readQuestions(){
-  return all('.w-question').map(n=>({
-    text:n.querySelector('[name=question]').value.trim(),
-    kind:n.querySelector('[name=kind]').value,
-    when:n.querySelector('[name=when]').value.trim()
-  }))
-}
-function planValues(){
-  const data=new FormData(byId('w-design'))
-  return {objective:data.get('objective').trim(),target:Number(data.get('target')),batch:Number(data.get('batch')),language:data.get('language').trim(),
-    hypotheses:data.get('hypotheses').split('\n').map(t=>t.trim()).filter(Boolean),questions:readQuestions()}
-}
-function changeQuestion(action,box){
-  const guide=byId('w-design').querySelector('.w-questions')
-  const qs=readQuestions()
-  const i=all('.w-question').indexOf(box)
-  let index=i
-  if(action==='add'){
-    if(qs.length>=25) return window.F.toast('Maximum 25 questions')
-    index=qs.length
-    qs.push({text:'',kind:'optional',when:''})
-  }
-  if(action==='up'||action==='down'){
-    index=i+(action==='up'?-1:1)
-    if(!qs[index]) return
-    ;[qs[i],qs[index]]=[qs[index],qs[i]]
-  }
-  if(action==='delete') qs.splice(i,1)
-  if(action==='accept') qs[i].text=feedback(qs[i].text)||qs[i].text
-  if(action==='dismiss') ui.ignored.add(qs[i].text)
-  guide.innerHTML=qs.map((q,j)=>question(q,j,qs.length,false)).join('')
-  if(action==='add') guide.children[index].querySelector('textarea').focus()
-}
 function editTargets(s,key){
   const groups=key==='cohorts'
   const expected=groups?s.target:100
-  const row=(label='',value=groups?1:0,reason='')=>`<div class="w-allocation stack w-tight">
+  const unit=groups?' interviews':'%'
+  const max=groups?Math.min(20,s.target):30
+  const row=(label='',value=groups?1:0,reason='')=>`<fieldset class="w-allocation stack w-tight">
+    <legend>${groups?'Cohort':'Segment'}</legend>
     <div class="w-quota-row">
-      <input class="input" name="label" value="${esc(label)}" placeholder="${groups?'Group name':'Segment'}" required aria-label="Segment name">
-      <input class="input" name="value" type="number" value="${esc(value)}" min="${groups?1:0}" max="${expected}" required aria-label="${groups?'Places':'Percentage'}">
-      ${tool('remove','Remove segment','trash')}
-    </div>${groups?`<input class="input" name="reason" placeholder="Why include this group?" aria-label="Group reason" value="${esc(reason)}">`:''}</div>`
+      <label class="w-field">${groups?'Cohort name':'Segment name'}<input class="input" name="label" value="${esc(label)}" maxlength="${groups?120:70}" required></label>
+      <label class="w-field">${groups?'Target':'Share (%)'}<input class="input" name="value" type="number" value="${esc(value)}" min="${groups?1:0}" max="${expected}" required></label>
+      ${tool('remove',groups?'Remove cohort':'Remove segment','trash')}
+    </div>${groups?`<label class="w-field">Screening criterion<textarea class="input" rows="2" name="reason" maxlength="500" placeholder="Who qualifies for this cohort?" required>${esc(reason)}</textarea></label>`:''}
+    </fieldset>`
   const rows=groups?s.cohorts.map(c=>row(c.name,c.target,c.reason)):Object.entries(s[key]).map(([label,value])=>row(label,value))
   const form=ask(groups?'Edit cohorts':'Adjust '+targets[key].toLowerCase(),
-    `<div class="w-small muted">${groups?'Allocate interview places':'Enter percentages for each segment'}</div>
+    `<div class="row w-between w-totals"><strong id="w-total" aria-live="polite"></strong>
+      ${actionButton('split','Split evenly','small')}</div>
      <div class="stack" id="w-allocations">${rows.join('')}</div>
-     <div class="row w-between">${actionButton('append',icon('plus',14)+' Add segment','small')}<strong id="w-total"></strong></div>`,
-    'Save targets',async data=>{
+     <div>${actionButton('append',icon('plus',14)+(groups?' Add cohort':' Add segment'),'small')}</div>`,
+    groups?'Save cohorts':'Save targets',async data=>{
       const labels=data.getAll('label').map(t=>t.trim())
       const values=data.getAll('value').map(Number)
-      const reasons=data.getAll('reason')
-      if(!labels.length||labels.some(t=>!t)||new Set(labels.map(t=>t.toLowerCase())).size!==labels.length) throw new Error('Give each segment a unique name.')
-      if(values.reduce((n,x)=>n+x,0)!==expected) throw new Error('Total must equal '+expected+(groups?' places.':'%.'))
+      const reasons=data.getAll('reason').map(t=>t.trim())
+      if(!labels.length||labels.some(t=>!t)||new Set(labels.map(t=>t.toLowerCase())).size!==labels.length) throw new Error('Give each '+(groups?'cohort':'segment')+' a unique name.')
+      if(groups&&reasons.some(t=>!t))throw new Error('Add a screening criterion for each cohort.')
+      if(values.reduce((n,x)=>n+x,0)!==expected) throw new Error('Total must equal '+expected+unit+'.')
       const next=groups?labels.map((name,i)=>({name,reason:reasons[i],target:values[i]})):Object.fromEntries(labels.map((name,i)=>[name,values[i]]))
       await window.F.act('save',s.id,{patch:{[key]:next}})
       ui.group=''
       window.F.close();window.F.render()
     })
   const total=()=>{
+    const cards=all('.w-allocation',form)
+    cards.forEach((card,i)=>{
+      card.querySelector('legend').textContent=(groups?'Cohort ':'Segment ')+(i+1)
+      card.querySelector('[data-w=remove]').disabled=cards.length===1
+    })
+    form.querySelector('[data-w=append]').disabled=cards.length>=max
     const n=all('[name=value]',form).reduce((value,n)=>value+Number(n.value),0)
-    byId('w-total').textContent=n+' / '+expected+(groups?' places':'%')
+    byId('w-total').textContent=n+' / '+expected+unit+(n===expected?' allocated':n<expected?' · '+(expected-n)+' left':' · '+(n-expected)+' over')
     byId('w-total').style.color=n===expected?'var(--accent)':'var(--amber)'
   }
   total()
   form.oninput=total
   form.onclick=event=>{
     const b=event.target.closest('button')
-    if(b?.dataset.w==='append') byId('w-allocations').insertAdjacentHTML('beforeend',row())
-    else if(b?.dataset.w==='remove') b.closest('.w-allocation').remove()
-    else return
+    if(b?.dataset.w==='append'){
+      byId('w-allocations').insertAdjacentHTML('beforeend',row())
+      byId('w-allocations').lastElementChild.querySelector('input').focus()
+    }else if(b?.dataset.w==='remove')b.closest('.w-allocation').remove()
+    else if(b?.dataset.w==='split'){
+      const inputs=all('[name=value]',form)
+      inputs.forEach((input,i)=>{input.value=Math.floor(expected/inputs.length)+(i<expected%inputs.length?1:0)})
+    }else return
+    byId('w-message').hidden=true
     total()
   }
 }
@@ -527,8 +517,49 @@ function updatePool(s){
     `<span class="muted w-small">${window.F.state.enrichment?'Cumulative roster · Deduplicated by ID':'Crustdata profiles'} · Unscreened · Age, income and behaviour unverified</span>`
   byId('w-pool-hint').innerHTML=`<div class="row w-between">${source}${ui.group!==''?actionButton('clearGroup',esc(ui.group??'Unassigned')+' '+icon('x',12),'small'):''}</div>`
   all('[data-group]').forEach(b=>b.setAttribute('aria-pressed',s.cohorts[b.dataset.group].name===ui.group))
-  byId('w-people').innerHTML=drawPool(s)
+  drawRoster(s)
   byId('w-coverage').innerHTML=rosterSummary(s)
+}
+function drawRoster(s){
+  // Replace the selection with each filtered roster. Hidden people must never be assigned.
+  byId('w-people').innerHTML=drawPool(s)
+  const form=byId('w-bulk')
+  form.hidden=true
+  const toggle=byId('w-all-profiles')
+  if(!toggle)return
+  const boxes=all('#w-people [data-pick]')
+  const chosen=()=>boxes.filter(box=>box.checked)
+  const select=form.elements.cohort
+  select.selectedIndex=0
+  const submit=form.querySelector('[type=submit]')
+  submit.disabled=true
+  select.onchange=()=>{submit.disabled=select.selectedIndex===0}
+  const refresh=()=>{
+    const n=chosen().length
+    toggle.checked=n===boxes.length
+    toggle.indeterminate=n>0&&!toggle.checked
+    form.hidden=!n
+    byId('w-selected').textContent=n+' of '+boxes.length+' visible selected'
+  }
+  toggle.onchange=()=>{boxes.forEach(box=>{box.checked=toggle.checked});refresh()}
+  boxes.forEach(box=>{box.onchange=refresh})
+  form.onsubmit=ev=>{
+    ev.preventDefault()
+    const F=window.F
+    const pids=chosen().map(box=>box.dataset.pick)
+    if(!pids.length||select.selectedIndex<1)return
+    const cohort=select.value
+    during(ev.submitter,async()=>{
+      const roster=byId('w-roster')
+      roster.inert=true
+      try{
+        await F.act('assign_many',s.id,{pids,cohort})
+        if(F.id!==s.id||F.page!=='audience')return
+        F.render()
+        F.toast(`${profileCount(pids.length)} · ${cohort?'Proposed for '+cohort:'Cohort cleared'}`)
+      }finally{roster.inert=false}
+    })
+  }
 }
 function profileDetail(p){
   const data=p.enrichment
@@ -617,37 +648,58 @@ function showPerson(s,p,sim){
 
 function bindDiscovery(s,form){
   const F=window.F
-  const {draft,selected,suggested}=discoveryDraft(s)
-  const {query,limit}=form.elements
-  const reset=byId('w-reset-query')
-  query.oninput=()=>{
-    reset.hidden=query.value===suggested
-    if(reset.hidden)draft.queries.delete(selected?.id)
-    else draft.queries.set(selected?.id,query.value)
+  const draft=discoveryDraft(s)
+  const limit=form.elements.limit
+  const boxes=all('[data-path]',form)
+  const submit=form.querySelector('[type=submit]')
+  const sync=()=>{
+    const {counts,error,total,selected}=splitSearch(s,draft)
+    const summary=byId('w-split')
+    summary.textContent=error||`Up to ${profileCount(total)} across ${selected.length} ${selected.length===1?'strategy':'strategies'}`
+    summary.style.color=error?'var(--amber)':'var(--deep)'
+    limit.min=String(Math.max(1,selected.length))
+    submit.disabled=!!error||!F.state.crust
+    boxes.forEach(input=>{
+      const card=input.closest('article')
+      card.querySelector('[data-share]').textContent=input.checked?profileCount(counts.get(input.dataset.path)||0):'Off'
+      card.querySelector('textarea').disabled=!input.checked
+    })
   }
-  reset.onclick=()=>{query.value=suggested;query.oninput();query.focus()}
-  limit.oninput=()=>{draft.limit=limit.value}
-  all('[data-path]',form).forEach(button=>{
-    button.onclick=()=>{
-      draft.selected=button.dataset.path
-      F.render()
-      byId('w-discover').querySelector('[aria-pressed="true"]')?.focus({preventScroll:true})
+  limit.oninput=()=>{draft.limit=limit.value;sync()}
+  boxes.forEach((box,i)=>{
+    const path=s.strategies[i]
+    const card=box.closest('article')
+    const query=card.querySelector('textarea')
+    const reset=card.querySelector('[data-restore]')
+    box.onchange=()=>{
+      if(box.checked)draft.selected.add(path.id)
+      else draft.selected.delete(path.id)
+      sync()
     }
+    query.oninput=()=>{
+      reset.hidden=query.value===path.query
+      if(reset.hidden)draft.queries.delete(path.id)
+      else draft.queries.set(path.id,query.value)
+    }
+    reset.onclick=()=>{query.value=path.query;query.oninput();query.focus()}
   })
+  sync()
   form.onsubmit=ev=>{
     ev.preventDefault()
-    const payload={query:query.value.trim(),limit:Number(limit.value)}
-    if(payload.query.length<2){F.toast('Enter at least two characters.');query.focus();return}
-    if(selected)payload.strategy=selected.id
-    during(ev.submitter,async()=>{
+    const {selected,total,error}=splitSearch(s,draft)
+    if(error||!F.state.crust)return
+    const searches=selected.map(p=>({strategy:p.id,query:(draft.queries.get(p.id)??p.query).trim()}))
+    if(searches.some(p=>p.query.length<2)){F.toast('Each query needs at least two characters.');return}
+    during(submit,async()=>{
       form.inert=true
       try{
-        const {result}=await F.act('discover',s.id,payload)
-        const added=result.added==null?'':` · ${result.added} new`
-        F.toast(`Search returned ${result.count} profile${result.count===1?'':'s'}${added}`)
+        const {result}=await F.act('discover_many',s.id,{searches,limit:total})
+        draft.errors=result.errors||[]
+        F.toast(`${profileCount(result.count)} returned · ${result.added} new${draft.errors.length?' · Some searches failed':''}`)
         if(F.page!=='audience'||F.id!==s.id)return
         Object.assign(ui,{tab:'profiles',filter:'',group:'',match:''})
-        F.render();byId('w-roster')?.scrollIntoView({block:'nearest'})
+        F.render()
+        if(!draft.errors.length)byId('w-roster')?.scrollIntoView({block:'start'})
       }finally{form.inert=false}
     },'Searching…')
   }
@@ -658,31 +710,10 @@ export function bindWorkspace(state,s){
   const root=byId('w-nav')?.parentElement
   F.beforeRoute=null
   if(!root) return
-  const design=byId('w-design')
-  const draft=design && s.status==='draft'
-  const baseline=draft?planValues():{}
   const discovery=byId('w-discover')
-  const patch=()=>{
-    if(!draft) return {}
-    return Object.fromEntries(Object.entries(planValues()).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(baseline[k])))
-  }
-  const dirty=()=>Object.keys(patch()).length>0
-  const save=async()=>{
-    if(!dirty()) return true
-    if(design && !design.reportValidity())return false
-    try{
-      const updates=patch()
-      await F.act('save',s.id,{patch:updates})
-      Object.assign(baseline,updates)
-      return true
-    }catch{return false}
-  }
-  if(draft){
-    F.beforeRoute=save
-    F.beforeRoute.dirty=dirty
-  }
+  const save=async()=>!F.beforeRoute||await F.beforeRoute()!==false
   const create=async prompt=>{
-    const data=await F.act('create','',{prompt:prompt.trim()})
+    const data=await F.act('create','',{prompt:prompt.trim(),staged:true})
     ui.prompt='';ui.search='';ui.status='all'
     F.close();F.go('setup/'+data.id)
   }
@@ -696,53 +727,19 @@ export function bindWorkspace(state,s){
   }
   if(byId('w-status')) byId('w-status').onchange=event=>{ui.status=event.target.value;byId('w-cards').innerHTML=cards(state)}
   if(byId('w-filter')) byId('w-filter').oninput=event=>{ui.search=event.target.value;byId('w-cards').innerHTML=cards(state)}
-  const refine=async (text,useCodex,fromInput=false)=>{
-    if(!await save()) return
-    const fields=design.querySelector('fieldset')
-    fields.inert=true
-    try{
-      if(useCodex) await F.act('assist',s.id,{task:'design',text:text.trim()||'Review this study and improve the guide.'})
-      else await F.act('chat',s.id,{text})
-      if(fromInput&&chatDrafts.get(s.id)===text)chatDrafts.delete(s.id)
-      if(F.page==='setup'&&F.id===s.id)F.render()
-    }finally{fields.inert=false}
-  }
-  if(draft){
-    const chatForm=byId('w-chat')
-    chatForm.elements.text.oninput=ev=>chatDrafts.set(s.id,ev.target.value)
-    chatForm.onsubmit=ev=>{
-      ev.preventDefault()
-      const codex=state.codex && ev.submitter?.name!=='local'
-      const text=chatForm.elements.text.value
-      during(ev.submitter,()=>refine(text,codex,true),codex?'Asking Codex…':'Applying…')
-    }
-    const body=root.querySelector('.w-chat-body')
-    body.scrollTop=body.scrollHeight
-    design.oninput=ev=>{
-      const el=ev.target
-      if(el.name==='target'){
-        const batch=design.elements.batch
-        batch.max=el.value||'100'
-        if(+el.value>=2&&+batch.value>+el.value) batch.value=el.value
-      }
-      if(el.name==='kind'){
-        const when=el.closest('.w-question').querySelector('[name=when]')
-        when.hidden=el.value!=='conditional';when.required=!when.hidden
-      }
-      if(el.name==='question') el.closest('.w-question').querySelector('.w-feedback').innerHTML=suggestion(el.value)
-    }
-    design.onsubmit=ev=>{ev.preventDefault();design.querySelector('[data-w=save]').click()}
-  }
   if(discovery){
     bindDiscovery(s,discovery)
     updatePool(s)
-    byId('w-person-search').oninput=ev=>{ui.filter=ev.target.value;byId('w-people').innerHTML=drawPool(s)}
-    byId('w-match').onchange=ev=>{ui.match=ev.target.value;byId('w-people').innerHTML=drawPool(s)}
+    // Background polling must not discard a selection during a running study.
+    F.beforeRoute=()=>true
+    F.beforeRoute.dirty=()=>!byId('w-bulk')?.hidden
+    byId('w-person-search').oninput=ev=>{ui.filter=ev.target.value;drawRoster(s)}
+    byId('w-match').onchange=ev=>{ui.match=ev.target.value;drawRoster(s)}
   }
   root.onclick=ev=>{
     const b=ev.target.closest('button')
     if(!b||!root.contains(b))return
-    const {w,starter,hint,group,person,pool,gap}=b.dataset
+    const {w,starter,group,person,pool,gap}=b.dataset
     if(w==='menu'){
       const open=byId('w-nav').classList.toggle('open')
       root.querySelector('.w-backdrop').classList.toggle('open',open)
@@ -766,12 +763,9 @@ export function bindWorkspace(state,s){
         F.close();F.render()
         F.toast(response.result.saved?'Crustdata key saved on this Mac':'Crustdata configured for this session')
       })
-    if(draft){
-      if(['add','delete','up','down','accept','dismiss'].includes(w)) changeQuestion(w,b.closest('.w-question'))
-      if(w==='save')during(b,async()=>{if(await save()){F.render();F.toast('Draft saved')}})
-      if(hint) during(b,()=>refine(hint,state.codex),state.codex?'Asking Codex…':'Updating…')
-    }
     if(!discovery) return
+    if(w==='contact')addContact(s)
+    if(w==='contacts')byId('w-telegram').scrollIntoView({block:'start'})
     if(person!==undefined){
       const match=s[ui.tab].find(p=>String(p.id)===person)
       if(match) showPerson(s,match,ui.tab==='people')
@@ -796,4 +790,5 @@ export function bindWorkspace(state,s){
       else editTargets(s,w)
     })
   }
+  if(F.page==='setup'&&s)bindDesign(state,s)
 }

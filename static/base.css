@@ -194,14 +194,33 @@ svg { flex:none; vertical-align:middle }
 .w-quota-item { display:grid; grid-template-columns:9px minmax(0,1fr) auto; gap:7px; font-size:12px; align-items:center }
 .w-quota-item span { overflow-wrap:anywhere }
 .w-paths { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
-.w-paths button { padding:14px; border:1px solid var(--line); border-radius:11px; display:flex; flex-direction:column; gap:6px; text-align:left; overflow-wrap:anywhere }
-.w-paths button:hover { border-color:#8fbcae }
-.w-paths strong { display:flex; gap:9px; align-items:baseline; text-align:left }
-.w-paths strong::before { content:""; flex:none; width:12px; height:12px; border:1px solid #afc3bd; border-radius:50%; align-self:flex-start; margin-top:4px }
-.w-paths button[aria-pressed=true] { color:var(--deep); background:#edf8f3; border-color:var(--accent); box-shadow:inset 0 0 0 .5px var(--accent) }
-.w-paths button[aria-pressed=true] strong::before { border-color:var(--accent); box-shadow:inset 0 0 0 3px white; background:var(--accent) }
-.w-path-info { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:12px; overflow-wrap:anywhere }
-.w-path-info strong { display:block; margin-bottom:3px; color:var(--accent) }
+.w-path { padding:14px; border:1px solid var(--line); border-radius:11px; gap:9px; overflow-wrap:anywhere }
+.w-path:has([data-path]:checked) { border-color:#95c9b9; background:#f4faf7 }
+.w-path:has([data-path]:focus-visible) { border-color:var(--accent) }
+.w-pick { display:grid; grid-template-columns:17px 1fr auto; align-items:start; gap:8px; cursor:pointer }
+.w-pick input,.w-check input { width:16px; height:16px; margin:2px 0; cursor:pointer }
+.w-pick strong { color:var(--deep); line-height:1.4 }
+.w-pick .badge { white-space:nowrap }
+.w-path:has([data-path]:not(:checked)) .badge { color:var(--muted); background:var(--bg) }
+.w-query { margin-top:auto }
+.w-query textarea { font-size:13px; padding:8px 10px; line-height:1.48; min-height:76px }
+.w-query summary,.w-query button { color:var(--accent); font-size:12px; font-weight:550 }
+.w-query details[open] summary { margin-bottom:5px }
+.w-query details { line-height:1.5; color:var(--muted) }
+#w-split { font-size:13px; font-variant-numeric:tabular-nums }
+#w-bulk { padding:11px 13px; border-radius:10px; background:#edf8f3; color:var(--deep); font-size:13px }
+#w-bulk .row { max-width:100%; flex:0 1 410px }
+#w-bulk .input { font-size:13px; min-height:32px; padding:6px 9px; min-width:min(185px,100%) }
+.w-people .w-check { width:35px; padding-right:3px }
+.w-people tbody tr:has([data-pick]:checked) td { background:#eff9f5 }
+.w-contact-list { max-height:340px; overflow:auto; font-size:13px }
+.w-contact-list > div { padding:12px 2px; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.w-contact-list > div > .row { min-width:0; max-width:100% }
+.w-contact-list .badge { max-width:100% }
+.w-totals { position:sticky; top:-1px; background:var(--paper); padding:8px 0; z-index:1; font-size:13px; border-bottom:1px solid var(--line) }
+.w-allocation { padding:12px 14px 14px; margin:0; border:1px solid var(--line); border-radius:10px; background:#fbfdfc }
+.w-allocation legend { padding:0 6px; font-weight:620; font-size:13px; color:var(--accent) }
+.w-allocation:focus-within { border-color:#95c9b9 }
 #w-discover label { overflow-wrap:anywhere; font-weight:550 }
 .w-runs { border-top:1px solid var(--line); padding-top:11px; overflow-wrap:anywhere }
 .w-runs summary { color:var(--accent); font-weight:580 }
@@ -242,7 +261,8 @@ svg { flex:none; vertical-align:middle }
 .w-choice b,.w-choice small { display:block }
 .w-choice small { color:var(--muted); margin-top:3px; font-size:12px }
 .w-modal h2 { margin-right:30px }
-.w-quota-row { display:grid; grid-template-columns:1fr 82px 28px; align-items:center; gap:7px }
+.w-quota-row { display:grid; grid-template-columns:minmax(0,1fr) 82px 28px; align-items:end; gap:7px }
+.w-quota-row .w-icon { margin-bottom:5px }
 .w-section-title { font-size:16px; letter-spacing:-.015em; font-weight:640 }
 .w-overflow { overflow-wrap:anywhere }
 [hidden] { display:none!important }
@@ -268,8 +288,11 @@ svg { flex:none; vertical-align:middle }
   .w-main { padding:22px 17px 50px }
 }
 @media(max-width:740px) {
-  .w-paths,.w-path-info { grid-template-columns:minmax(0,1fr); gap:8px }
-  .w-paths button { padding:10px 12px; gap:3px }
+  .w-paths { grid-template-columns:minmax(0,1fr); gap:8px }
+  .w-path { padding:12px; gap:7px }
+  .w-allocation { padding:8px 9px 12px }
+  .w-quota-row { grid-template-columns:minmax(0,1fr) 68px 28px }
+  .w-quota-row .input { padding-inline:7px }
   .w-runs summary span { display:block; margin:4px 0 0 }
   .w-brief { display:flex; flex-direction:column; align-items:stretch }
   .w-chat { position:static; max-height:none }

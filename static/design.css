@@ -1,0 +1,65 @@
+.d-brief,.d-editor { max-width:790px; margin:0 auto; overflow-wrap:anywhere }
+.d-brief { display:flex; flex-direction:column; gap:16px; height:clamp(392px,calc(100dvh - 270px),840px) }
+.d-thread { display:flex; flex-direction:column; gap:22px; padding:10px 6px 10px 0; font-size:15px; line-height:1.65; overflow:auto; overflow-wrap:anywhere }
+.d-brief .d-thread { flex:1; min-height:0 }
+.d-thread > * { flex:none }
+.d-user,.d-assistant { white-space:pre-wrap }
+.d-user { align-self:end; max-width:86%; padding:11px 17px; background:#e5efec; border-radius:18px 18px 4px 18px }
+.d-assistant { display:flex; align-items:flex-start; gap:12px; max-width:96%; padding:5px 0 }
+.d-assistant span { display:grid; place-items:center; border-radius:50%; width:30px; height:30px; color:var(--accent); background:var(--soft); flex:none }
+.d-assistant div { padding-top:2px; min-width:0 }
+.d-wait,.d-working { display:flex; align-items:center; gap:10px; color:var(--accent); font-size:13px; font-weight:550 }
+.d-wait::before,.d-working::before { content:""; flex:none; width:11px; height:11px; border:2px solid #b4d5cb; border-top-color:var(--accent); border-radius:50% }
+@media (prefers-reduced-motion:no-preference) {
+  .d-wait::before,.d-working::before { animation:d-spin 1s linear infinite }
+  @keyframes d-spin { to { transform:rotate(360deg) } }
+}
+.d-composer { display:flex; gap:12px; align-items:end; padding:14px 15px 14px 20px; background:white; border:1px solid #cadad4; border-radius:22px; box-shadow:0 6px 20px #0c493908 }
+.d-composer:focus-within { border-color:#5b9c8f; box-shadow:0 0 0 3px #00725a0f }
+.d-composer textarea { width:100%; border:none; min-width:0; padding:5px 0; resize:none; font-size:15px; background:transparent; outline:0 }
+.d-composer button { border-radius:50%; width:38px; height:38px; padding:0; flex:none }
+.d-editor fieldset { padding:0; border:0; margin:0 }
+.d-editor fieldset:disabled :is(textarea,input,select) { opacity:1; background:var(--bg); color:var(--ink); -webkit-text-fill-color:currentColor }
+.d-editor textarea { resize:vertical; max-height:300px; scroll-margin:24px 0 140px }
+.d-editor label.w-field { color:#435d59; font-size:13px; font-weight:600 }
+.d-editor .panel { padding:22px 24px }
+.d-editor .d-overview { border-top:5px solid var(--accent); gap:18px }
+.d-overview [name=objective] { font-size:17px; font-weight:500 }
+.d-settings { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+.d-hypothesis { display:flex; align-items:flex-start; gap:10px }
+.d-hypothesis button { margin-top:5px; flex:none }
+.d-num { flex:none; margin-top:7px; width:24px; height:24px; border-radius:8px; display:grid; place-items:center; color:var(--accent); background:var(--soft); font-size:12px; font-weight:600 }
+.d-guide { margin:13px 0 2px }
+.d-guide span { font-size:12px }
+.d-question:focus-within { box-shadow:inset 4px 0 var(--accent),var(--shade); border-color:#adcfc5 }
+.d-question .d-prompt { background:#f6f9f8; font-size:15px; border:none; border-bottom:1px solid #c5d6d0; border-radius:6px 6px 0 0; padding:12px 13px }
+.d-question .d-prompt:focus { border-color:var(--accent); box-shadow:inset 0 -1px var(--accent) }
+.d-rule { display:flex; flex-wrap:wrap; align-items:end; gap:12px }
+.d-rule select { width:185px; font-size:13px }
+.d-rule label { flex:1 1 280px }
+.d-hint:empty { display:none }
+.d-add { padding:13px; border-style:dashed; background:transparent; color:var(--accent) }
+.d-actions { position:sticky; z-index:2; bottom:12px; background:white; padding:12px 14px; border:1px solid var(--line); border-radius:14px; box-shadow:0 6px 26px #16382f13 }
+.d-working:not([hidden]) { min-height:38px }
+.d-working:not([hidden]) ~ * { display:none }
+#d-review { scroll-margin-top:20px }
+.d-change { display:flex; align-items:start; gap:11px; cursor:pointer; padding:14px; border:1px solid var(--line); border-radius:10px; font-size:13px }
+.d-change small { font-size:12px }
+.d-change:has(:checked) { border-color:var(--accent); background:#f5fbf8 }
+.d-change input { width:16px; height:16px; flex:none; margin:2px 0 0 }
+.d-proposed { border-left:2px solid var(--accent); padding-left:10px; color:var(--deep); font-size:14px }
+@media(max-width:640px) {
+  .d-brief { height:clamp(440px,calc(100dvh - 230px),680px) }
+  .d-user { max-width:94% }
+  .d-thread { font-size:14px; gap:14px }
+  .d-editor .panel { padding:15px }
+  .d-settings { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .d-settings label:last-of-type { grid-column:1/-1 }
+  .d-actions { padding:10px; gap:8px; bottom:6px }
+  .d-actions .btn { padding:7px 9px; min-height:34px; font-size:12px }
+  .d-actions .row { flex:1 1 auto; justify-content:space-between }
+  .d-question .w-tight { gap:4px }
+  .d-hypothesis { gap:5px }
+  .d-composer { padding:12px; border-radius:16px }
+}
+@media print { .d-actions,.d-add,.d-editor button { display:none } }

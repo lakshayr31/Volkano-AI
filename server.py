@@ -6,6 +6,8 @@ import errno
 import http.client
 import json
 import os
+import re
+import uuid
 import shutil
 import threading
 import time
@@ -15,9 +17,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import coding
 import discovery
 import engine
 import local_key
+import planning
 import recruitment
 import providers
 import research
@@ -34,7 +38,17 @@ REV = 0
 CLI = threading.BoundedSemaphore(2)
 ENRICHING = set()
 TELEGRAM = None
-FILES = {"index.html", "app.js", "base.css", "results.js", "results.css", "workspace.js"}
+FILES = {
+    "index.html",
+    "app.js",
+    "base.css",
+    "results.js",
+    "results.css",
+    "workspace.js",
+    "design.js",
+    "design.css",
+    "audience.js",
+}
 REVIEW = Path.home() / ".claude/skills/page-comments/overlay.js"
 
 
@@ -64,9 +78,13 @@ def commit(s, patch, action="update"):
     body = {k: v for k, v in changes.items() if k != "sessions"}
     rows.append(dict(id=s["id"], kind="patch", data={**body, "lastAction": action}, time=now))
     store.append(CSV, rows)
+    new_decisions = changes.get("decisions", [])[len(s.get("decisions", [])) :]
     s.update(changes)
     s["lastAction"] = action
     REV += 1
+    for decision in new_decisions:
+        if decision:
+            queue_analysis(s, decision["mode"], automatic=True)
 
 
 def initialize(path, seed=True):
@@ -118,10 +136,26 @@ def initialize(path, seed=True):
         store.append(CSV, rows)
     DB = store.materialize(rows)
     for s in DB["studies"]:
-        if s.get("ai") == "pending":
-            commit(
-                s, {"ai": "local", "note": "Codex session interrupted. Retry from Design."}, "restart"
+        if any(s.get("analysisStarted", {}).values()):
+            interrupted = {**s.get("analysisNotes", {})}
+            interrupted.update(
+                {
+                    mode: "Analysis interrupted. Retry to finish."
+                    for mode, stamp in s["analysisStarted"].items()
+                    if stamp
+                }
             )
+            commit(s, dict(analysisStarted={}, analysisNotes=interrupted), "Analysis interrupted")
+        if s.get("ai") == "pending":
+            interrupted = dict(ai="local", note="Codex session interrupted. Retry from Design.")
+            if s.get("phase") in ("brief", "drafting"):
+                interrupted.update(
+                    phase="brief",
+                    briefError=True,
+                    briefErrorStage="methodology" if s["phase"] == "drafting" else "brief",
+                    planningJob="",
+                )
+            commit(s, interrupted, "restart")
 
 
 def crust_key():
@@ -140,7 +174,8 @@ def snapshot():
             codex=bool(shutil.which("codex") and not os.getenv("FIELDWORK_OFFLINE")),
         )
     for s in out["studies"]:
-        s["strategies"] = discovery.strategies(s)
+        s.setdefault("contacts", [])
+        s["strategies"] = [] if s.get("phase") in ("brief", "drafting") else discovery.strategies(s)
         s.setdefault("discoveryRuns", [])
         for decision in s["decisions"]:
             decision["proposal"] = recruitment.proposal(s, decision)
@@ -150,6 +185,11 @@ def snapshot():
         if TELEGRAM and s["status"] == "running" and s["mode"] in ("live", "both"):
             s["telegramUrl"] = "https://t.me/volcanointerviewbot?start=" + s["id"]
         s["stats"] = {m: research.metrics(s, m, time.time()) for m in ("live", "sim")}
+        for mode, metrics in s["stats"].items():
+            metrics["hypotheses"] = coding.claims(s, mode)
+            with LOCK:
+                metrics["analysis"] = analysis_state(s, mode)
+        s.pop("coding", None)
         s["reports"] = {m: research.findings(s, m) for m in ("live", "sim")}
     return out
 
@@ -300,6 +340,8 @@ def assist(sid, task, text, mode, auto=False):
     with LOCK:
         s = copy.deepcopy(study(sid))
         brand = DB["context"]
+    sections = None
+    result = {}
     try:
         with CLI:
             result = providers.codex(task, s, text, mode, brand)
@@ -375,12 +417,23 @@ def assist(sid, task, text, mode, auto=False):
                 ]
             }
         else:
+            sections = planning.director_sections(s, mode, result if status == "ready" else {})
             changes = {
                 "feed": current["feed"]
-                + [dict(title="Director review", text=message, time=time.time(), mode=mode)]
+                + [
+                    dict(
+                        title="Director review",
+                        text=message,
+                        sections=sections,
+                        time=time.time(),
+                        mode=mode,
+                    )
+                ]
             }
         commit(current, changes, task)
-    return dict(text=message, engine="Codex CLI" if status == "ready" else "Local rules")
+    return dict(
+        text=message, sections=sections, engine="Codex CLI" if status == "ready" else "Local rules"
+    )
 
 
 def step_through(s):
@@ -400,8 +453,11 @@ def step_through(s):
 
 def telegram_study(code):
     with LOCK:
-        choices = [s for s in DB["studies"] if s["status"] == "running"
-                   and s["mode"] != "sim" and (not code or s["id"] == code)]
+        choices = [
+            s
+            for s in DB["studies"]
+            if s["status"] == "running" and s["mode"] != "sim" and (not code or s["id"] == code)
+        ]
         if len(choices) != 1:
             raise ValueError("Please use the Telegram link for a running volunteer study.")
         return choices[0]["id"], choices[0]["title"]
@@ -443,17 +499,25 @@ def interview_turn(data):
                 raise ValueError("Consent required.")
             s = study(data["invite_code"])
             fields, updates = {}, []
-        generate = (action == "reply" and s["status"] == "running" and
-                    not p.get("probing") and not p.get("retried") and p.get("aiConsent"))
+        generate = (
+            action == "reply"
+            and s["status"] == "running"
+            and not p.get("probing")
+            and not p.get("retried")
+            and p.get("aiConsent")
+        )
         if generate:
             answer = engine.clean(fields["text"], 2000)
-            brief = dict(objective=s["objective"], questions=s["questions"],
-                         turns=p["transcript"] + [dict(role="user", text=answer)])
+            brief = dict(
+                objective=s["objective"],
+                questions=s["questions"],
+                turns=p["transcript"] + [dict(role="user", text=answer)],
+            )
     probe = None
     if generate:
         try:
             with CLI:
-                probe = providers.codex("probe", brief, "")["text"]
+                probe = providers.codex("probe", brief, "")
         except ValueError:
             pass  # Keep the guide usable when the model is unavailable.
     with LOCK:
@@ -481,9 +545,292 @@ def interview_turn(data):
 
 def interview_result(p):
     active = p["status"] == "active"
-    return dict(next_question=p["transcript"][-1]["text"] if active else None,
-                interview_complete=not active, can_skip=active and p["canSkip"],
-                stopped=p["status"] == "withdrawn")
+    return dict(
+        next_question=p["transcript"][-1]["text"] if active else None,
+        interview_complete=not active,
+        can_skip=active and p["canSkip"],
+        stopped=p["status"] == "withdrawn",
+    )
+
+
+# Queue separately by study and source so polling never starts or repeats a model call.
+ANALYSES = {}
+
+
+def analysis_state(s, mode):
+    missing = len(coding.missing(s, mode))
+    running = (s["id"], mode) in ANALYSES
+    note = s.get("analysisNotes", {}).get(mode, "")
+    usable = len(research._accepted(s, mode))
+    status = "idle"
+    if running:
+        status = "running"
+        note = f"Analysing {missing} remaining interviews in batches of {s['batch']}."
+    elif not missing:
+        status = "ready" if usable else "idle"
+        note = ""
+    elif note or not shutil.which("codex") or os.getenv("FIELDWORK_OFFLINE"):
+        status = "unavailable"
+        note = note or "Codex is offline. Retry when connected."
+    elif missing < usable:
+        status = "partial"
+    return dict(status=status, message=note, missing=missing)
+
+
+def queue_analysis(s, mode, *, automatic=False):
+    """Caller holds LOCK. Snapshot exact batch boundaries before the next wave starts."""
+    key = (s["id"], mode)
+    ids = coding.missing(s, mode)
+    if not ids:
+        return
+    if os.getenv("FIELDWORK_OFFLINE") or not shutil.which("codex"):
+        if automatic:
+            return
+        raise ValueError("Codex is unavailable. Check your CLI connection and retry.")
+    if automatic:
+        accepted = sorted(research._accepted(s, mode), key=lambda p: p.get("ended") or 0)
+        size = len(accepted) % s["batch"] or s["batch"]
+        latest = {p["id"] for p in accepted[-size:]}
+        ids = [pid for pid in ids if pid in latest]
+    running = key in ANALYSES
+    if running and not automatic:
+        return
+    if not ids:
+        return
+    queue = ANALYSES.setdefault(key, [])
+    size = s["batch"]
+    queue.extend(ids[start : start + size] for start in range(0, len(ids), size))
+    if not running:
+        commit(
+            s,
+            dict(analysisStarted={**s.get("analysisStarted", {}), mode: time.time()}),
+            "Analysis queued",
+        )
+        threading.Thread(target=analyse_batches, args=(key,), daemon=True).start()
+
+
+def analyse_batches(key):
+    sid, mode = key
+    while True:
+        with LOCK:
+            s = study(sid)
+            ids = ANALYSES[key].pop(0)
+            data = coding.payload(s, mode, ids)
+        note = ""
+        rows = []
+        try:
+            if data["interviews"]:
+                with CLI:
+                    result = providers.codex("code_hypotheses", data, "", mode)
+                rows = coding.validate(data, result)
+                if len(rows) < len(data["hypotheses"]) * len(data["interviews"]):
+                    note = "Some answers could not be verified. Retry to fill the gaps."
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, OSError):
+            note = "Codex could not finish this batch. Check your connection and retry."
+        with LOCK:
+            s = study(sid)
+            current = coding.payload(s, mode, ids)
+            saved = {(r["mode"], r["pid"], r["hypothesis"]): r for r in s.get("coding", [])}
+            for row in rows:
+                pid, name = row["pid"], row["hypothesis"]
+                if (
+                    current["interviews"].get(pid) != data["interviews"][pid]
+                    or name not in s["hypotheses"]
+                ):
+                    continue
+                pair = (mode, pid, name)
+                saved.setdefault(pair, dict(**row, mode=mode))
+            end = not ANALYSES[key]
+            if end:
+                del ANALYSES[key]
+            notes = {**s.get("analysisNotes", {}), mode: note}
+            patch = dict(coding=list(saved.values()), analysisNotes=notes)
+            if end:
+                patch["analysisStarted"] = {**s.get("analysisStarted", {}), mode: 0}
+            commit(s, patch, "Hypothesis analysis")
+            if end:
+                return
+
+
+def launch_planning(s, force=False, text=""):
+    """Caller holds LOCK. A newer request supersedes a pending clarification."""
+    if s.get("phase") != "brief" or s["status"] != "draft":
+        raise ValueError("The brief stage has ended.")
+    chat = s["chat"] + ([dict(role="user", text=engine.clean(text, 2000))] if text else [])
+    job = uuid.uuid4().hex
+    draft = force or sum(turn["role"] == "user" for turn in chat) >= 4
+    commit(
+        s,
+        dict(
+            chat=chat,
+            ai="pending",
+            note="",
+            phase="drafting" if draft else "brief",
+            briefError=False,
+            planningJob=job,
+        ),
+        "Start methodology" if draft else "Clarify brief",
+    )
+    threading.Thread(target=plan_study, args=(s["id"], job), daemon=True).start()
+
+
+def plan_study(sid, job):
+    while True:
+        with LOCK:
+            s = copy.deepcopy(study(sid))
+            if s.get("planningJob") != job:
+                return
+            context = DB["context"]
+        drafting = s["phase"] == "drafting"
+        try:
+            with CLI:
+                result = providers.codex(
+                    "design" if drafting else "brief", s, s["chat"][-1]["text"], "live", context
+                )
+            message = engine.clean(result["text"], 2000)
+            patch = dict(
+                chat=s["chat"] + [dict(role="assistant", text=message)],
+                ai="ready",
+                note="",
+                briefError=False,
+            )
+            if drafting:
+                patch.update(planning.methodology(s, result))
+            elif result.get("ready") is True:
+                patch.update(phase="drafting", ai="pending")
+        except (ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError):
+            patch = dict(
+                phase="brief",
+                ai="local",
+                briefError=True,
+                briefErrorStage="methodology" if drafting else "brief",
+                note="Codex couldn't finish the methodology. Check your connection and retry."
+                if drafting
+                else "Codex couldn't respond. Retry or create the methodology now.",
+            )
+        with LOCK:
+            current = study(sid)
+            if current.get("planningJob") != job:
+                return
+            if patch["ai"] != "pending":
+                patch["planningJob"] = ""
+            commit(current, patch, "Research methodology" if drafting else "Brief conversation")
+            if patch["ai"] != "pending":
+                return
+
+
+def review_plan(sid):
+    with LOCK:
+        s = copy.deepcopy(study(sid))
+        if s["status"] != "draft" or not s["questions"]:
+            raise ValueError("Create a methodology before requesting a review.")
+        context = DB["context"]
+    try:
+        with CLI:
+            result = providers.codex(
+                "review_plan", s, "Check this revised guide and methodology.", "live", context
+            )
+        review = planning.plan_review(s, result)
+    except (ValueError, TypeError, KeyError, AttributeError, IndexError):
+        review = planning.basic_review(s)
+    with LOCK:
+        current = study(sid)
+        if current["status"] != "draft" or any(s.get(k) != current.get(k) for k in engine.DRAFT):
+            raise ValueError("The plan changed during review. Review the latest version.")
+        commit(current, dict(planReview=review), "Plan review")
+    return review
+
+
+def discover_many(sid, data):
+    searches = data.get("searches")
+    limit = data.get("limit", 30)
+    if (
+        type(limit) is not int
+        or not isinstance(searches, list)
+        or not 1 <= len(searches) <= 3
+        or not len(searches) <= limit <= 100
+    ):
+        raise ValueError("Choose 1–3 strategies with at least one profile each and up to 100 total.")
+    with LOCK:
+        s = study(sid)
+        allowed = {item["id"] for item in discovery.strategies(s)}
+        base, extra = divmod(limit, len(searches))
+        requests = []
+        for i, item in enumerate(searches):
+            if not isinstance(item, dict) or item.get("strategy") not in allowed:
+                raise ValueError("Choose distinct available strategies.")
+            allowed.remove(item["strategy"])
+            query, source = search_plan(s, item)
+            if len(query) < 2:
+                raise ValueError("Enter a valid profile query for each strategy.")
+            requests.append(dict(strategy=source["strategy"], query=query, limit=base + int(i < extra)))
+    result = dict(count=0, added=0, errors=[])
+    for request in requests:
+        try:
+            counts = run_search(sid, request)
+        except ValueError as exc:
+            result["errors"].append(f"{request['strategy']} · {exc}")
+            if "key" in str(exc).lower() or "credit" in str(exc).lower():
+                break
+        else:
+            result["count"] += counts["count"]
+            result["added"] += counts["added"]
+    return result
+
+
+def edit_roster(s, data):
+    cohort = data.get("cohort", "")
+    if cohort != "" and cohort not in [c["name"] for c in s["cohorts"]]:
+        raise ValueError("Choose a current cohort or leave it unassigned.")
+    if data["action"] == "add_contact":
+        name = engine.clean(data["name"], 100)
+        username = engine.clean(data["username"], 33).removeprefix("@")
+        if not re.fullmatch("[a-zA-Z][a-zA-Z0-9_]{3,31}", username):
+            raise ValueError("Enter a Telegram username with letters, numbers and underscores.")
+        contacts = s.get("contacts", [])
+        if any(c["username"].casefold() == username.casefold() for c in contacts):
+            raise ValueError("This Telegram contact is already on your list.")
+        contact = dict(id=uuid.uuid4().hex[:12], name=name, username=username, cohort=cohort)
+        commit(s, dict(contacts=[*contacts, contact]), "Manual Telegram contact")
+        return {"id": contact["id"]}
+    pids = data.get("pids") if data["action"] == "assign_many" else [data.get("pid")]
+    if not isinstance(pids, list) or not pids:
+        raise ValueError("Select at least one prospect.")
+    for pid in pids:
+        prospect(s, pid)
+    chosen = set(pids)
+    profiles = [{**p, "proposedCohort": cohort} if p["id"] in chosen else p for p in s["profiles"]]
+    commit(s, dict(profiles=profiles), "Proposed recruitment group")
+    return dict(count=len(chosen))
+
+
+def volunteer_probe(sid, data):
+    """Run the model outside the workspace lock. Commit only to the original open turn."""
+    with LOCK:
+        s = study(sid)
+        p = next(
+            (row for row in s["sessions"] if row["id"] == data["pid"] and row["mode"] == "live"), None
+        )
+        if (
+            not p
+            or p["status"] != "active"
+            or s["status"] != "running"
+            or p.get("probing")
+            or p.get("retried")
+            or not p.get("aiConsent")
+            or p.get("channel") == "telegram"
+        ):
+            return None, None
+        answer = engine.clean(data["text"], 2000)
+        turns = [dict(role=t["role"], text=providers.redact(t["text"])) for t in p["transcript"]]
+        turns.append(dict(role="user", text=providers.redact(answer)))
+        brief = dict(objective=s["objective"], questions=s["questions"], turns=turns)
+    try:
+        with CLI:
+            result = providers.codex("probe", brief, "")
+        return p, result
+    except (ValueError, TypeError, KeyError):
+        return p, None
 
 
 def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
@@ -501,18 +848,34 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
             KEY = "" if remember else key
             REV += 1
         return sid, {"saved": remember}
-    if name == "enrich":
-        return sid, enrich_prospect(sid, data)
-    if name == "assign":
+    if sid and name not in ("context", "create", "followup", "brief", "methodology"):
+        with LOCK:
+            if study(sid).get("phase") in ("brief", "drafting"):
+                raise ValueError("Finish creating the methodology first.")
+    if name in ("brief", "methodology"):
         with LOCK:
             s = study(sid)
-            pid = data.get("pid")
-            prospect(s, pid)
-            cohort = data.get("cohort")
-            if cohort != "" and cohort not in [c["name"] for c in s["cohorts"]]:
-                raise ValueError("Choose a current research group or leave it unassigned.")
-            replace_prospect(s, pid, {"proposedCohort": cohort}, "Proposed recruitment group")
+            if s["ai"] == "pending" and name == "brief":
+                raise ValueError("A response is already in progress.")
+            launch_planning(s, name == "methodology", data.get("text", ""))
         return sid, {}
+    if name == "analyse":
+        mode = data.get("mode")
+        if mode not in ("sim", "live"):
+            raise ValueError("Choose a response source.")
+        with LOCK:
+            s = study(sid)
+            queue_analysis(s, mode)
+            return sid, analysis_state(s, mode)
+    if name == "review_plan":
+        return sid, review_plan(sid)
+    if name == "discover_many":
+        return sid, discover_many(sid, data)
+    if name == "enrich":
+        return sid, enrich_prospect(sid, data)
+    if name in ("assign", "assign_many", "add_contact"):
+        with LOCK:
+            return sid, edit_roster(study(sid), data)
     if name == "discover":
         return sid, run_search(sid, data)
     if name == "assist":
@@ -525,6 +888,9 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
                 raise ValueError("This guide is in use.")
         mode = "sim" if data.get("mode") == "sim" else "live"
         return sid, assist(sid, task, str(data.get("text") or "Refine this study.")[:2000], mode)
+    source_turn = None
+    if name == "reply" and not telegram and not data.get("skip"):
+        source_turn, generated_probe = volunteer_probe(sid, data)
     with LOCK:
         if name == "context":
             changes = dict(
@@ -548,12 +914,16 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
                     question=parent["objective"],
                     summary=research.findings(parent, mode)["answer"],
                 )
-            if shutil.which("codex") and not os.getenv("FIELDWORK_OFFLINE"):
+            if data.get("staged") is True:
+                planning.brief_start(s)
+            elif shutil.which("codex") and not os.getenv("FIELDWORK_OFFLINE"):
                 s["ai"] = "pending"
             store.append(CSV, [dict(id=s["id"], kind="create", data=s)])
             DB["studies"].append(s)
             REV += 1
-            if s["ai"] == "pending":
+            if s.get("phase") == "brief":
+                launch_planning(s)
+            elif s["ai"] == "pending":
                 threading.Thread(
                     target=assist, args=(s["id"], "design", s["prompt"], "live", True), daemon=True
                 ).start()
@@ -576,6 +946,10 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
                 update = engine.edit(s, data["patch"])
             if update and s["ai"] == "pending":
                 update.update(ai="local", note="Edited manually")
+        elif name == "enable_live":
+            if s["mode"] != "sim" or s["status"] not in ("complete", "running"):
+                raise ValueError("Open a running or completed simulation first.")
+            update = dict(mode="both", status="running")
         elif name == "launch":
             if s["status"] != "draft":
                 raise ValueError("Study already launched.")
@@ -615,6 +989,22 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
                 p = engine.volunteer(s, data.get("demographics"))
                 if telegram:
                     p["aiConsent"] = ai_consent
+                else:
+                    p["aiConsent"] = data.get("adaptive") is True
+                    if data.get("contactId"):
+                        contact = next(
+                            (c for c in s.get("contacts", []) if c["id"] == data["contactId"]), None
+                        )
+                        if not contact:
+                            raise ValueError("Choose a saved contact.")
+                        if any(
+                            q.get("contactId") == contact["id"] and q["status"] in ("usable", "active")
+                            for q in sessions
+                        ):
+                            raise ValueError("This contact already has an interview.")
+                        p.update(contactId=contact["id"], name=contact["name"])
+                    elif data.get("name"):
+                        p["name"] = engine.clean(data["name"], 100)
                 sessions.append(p)
             else:
                 pos = next(
@@ -627,6 +1017,10 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
                 )
                 if pos is None:
                     raise ValueError("No open volunteer session.")
+                if source_turn is not None and sessions[pos] is not source_turn:
+                    raise ValueError(
+                        "Interview changed while preparing the question. Refresh before replying."
+                    )
                 if name == "stop":
                     p = {
                         **sessions[pos],
@@ -635,8 +1029,13 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
                         "ended": time.time(),
                     }
                 else:
-                    p = engine.respond(s, sessions[pos], data.get("text", ""), data.get("skip", False),
-                                       generated_probe=generated_probe)
+                    p = engine.respond(
+                        s,
+                        sessions[pos],
+                        data.get("text", ""),
+                        data.get("skip", False),
+                        generated_probe=generated_probe,
+                    )
                 sessions[pos] = p
             if telegram:
                 p.update(telegram)

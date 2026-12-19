@@ -178,6 +178,7 @@ export function live(s) {
      ${s.status==='running'?button(icon('pause')+' Pause','pause','small'):s.status==='paused'?button(icon('play')+' Resume','resume','small'):''}
      ${s.status==='running'&&source()==='sim'&&m.usable<s.target ?button('Finish batch '+icon('arrow-right'),'advance','small'):''}
      ${s.mode!=='sim'&&s.status!=='paused'&&s.stats.live.usable<s.target?link(icon('message')+' Try interview','interview/'+s.id,'small'):link(icon('eye')+' Preview','preview/'+s.id,'small')}
+     ${s.telegramUrl && s.stats.live.usable<s.target ? `<a class="btn small" target="_blank" rel="noopener noreferrer" href="${e(s.telegramUrl)}">Telegram interview ↗</a>` : ''}
      ${link('View report '+icon('arrow-right'),'report/'+s.id,'primary')}</div>
     ${coverage(s,m)}
     <div class="rw-columns">${participants(s)}${findings(s,m)}</div></div>`

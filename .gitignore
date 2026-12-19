@@ -9,4 +9,5 @@ output/
 .venv/
 *.env
 .env*
+!telegram-demo/.env.example
 .DS_Store

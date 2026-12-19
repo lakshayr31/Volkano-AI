@@ -1,13 +1,26 @@
 """Append-only local research history. The HTTP layer serialises read/modify/write."""
 
 import csv
-import fcntl
 import json
 import math
 import os
 import time
 import uuid
 from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+
+
+def _lock(handle, exclusive):
+    # Closing the file releases the lock. Windows readers serialize with writers.
+    if os.name == "nt":
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+    else:
+        fcntl.flock(handle, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
 
 
 FIELDS = [
@@ -69,7 +82,7 @@ def append(path, events):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(fd, "a+", encoding="utf-8", newline="") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        _lock(handle, exclusive=True)
         reader = _reader(handle)
         seen = set()
         if any(event.get("event_id") for event in events):
@@ -95,7 +108,7 @@ def read(path):
         return []
     events = []
     with Path(path).open(encoding="utf-8", newline="") as handle:
-        fcntl.flock(handle, fcntl.LOCK_SH)
+        _lock(handle, exclusive=False)
         reader = _reader(handle)
         try:
             for row in reader:

@@ -757,10 +757,14 @@ export function bindWorkspace(state,s){
       if(await save()) await create(data.get('prompt'))
     })
     if(w==='codex') F.modal(`<div class="stack w-modal"><h2>Codex CLI</h2><div>${tag(state.codex?'Available':'Local rules')}</div><p>Drafts use Codex when available. Local rules keep the study editable if the CLI is offline. Use non-sensitive information only.</p></div>`)
-    if(w==='connect') ask('Connect Crustdata',`<p class="muted">Use a key for this server session only. Each search is requested separately.</p>
-      <label class="w-field">API key<input class="input" type="password" required name="key" autocomplete="off"></label>`,'Connect',async data=>{
+    if(w==='connect') ask('Connect Crustdata',`<p class="muted">Each search is requested separately.</p>
+      <label class="w-field">API key<input class="input" type="password" required name="key" autocomplete="off"></label>
+      ${state.canSaveKey?`<label class="row"><input type="checkbox" name="remember"> Save on this Mac</label>
+      <small class="muted">Saves the key as plain text in this project's Git-ignored .env file for the main app and tutorial. Leave unchecked to use this key for this session only.</small>`:'<small class="muted">This key lasts for this session only.</small>'}`,'Connect',async data=>{
         if(!await save())return
-        await F.act('connect','',{key:data.get('key').trim()});F.close();F.render()
+        const response=await F.act('connect','',{key:data.get('key').trim(),remember:data.has('remember')})
+        F.close();F.render()
+        F.toast(response.result.saved?'Crustdata key saved on this Mac':'Crustdata configured for this session')
       })
     if(draft){
       if(['add','delete','up','down','accept','dismiss'].includes(w)) changeQuestion(w,b.closest('.w-question'))

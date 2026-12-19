@@ -20,7 +20,9 @@ class TestIntegration(unittest.TestCase):
         self.path = Path(temp.name) / "fieldwork.csv"
         for ctx in (
             patch.dict(os.environ, FIELDWORK_OFFLINE="1"),
-            patch.multiple(server, CSV=self.path, KEY="", DB={}, REV=0),
+            patch.multiple(
+                server, CSV=self.path, ENV_FILE=self.path.parent / ".env", KEY="", DB={}, REV=0
+            ),
             patch("providers.urllib.request.urlopen", side_effect=AssertionError("Unexpected network")),
             patch("providers.subprocess.run", side_effect=AssertionError("Unexpected CLI")),
         ):

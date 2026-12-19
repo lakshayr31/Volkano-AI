@@ -110,7 +110,7 @@ async function refresh(){
     if(!res.ok)throw Error('Workspace unavailable')
     if(version!==latest||editing()) return
     if(!F.state){F.state=state;await route();return}
-    if(state.revision===F.state.revision)return
+    if(state.revision===F.state.revision&&state.crust===F.state.crust)return
     const current=F.state.studies.find(s=>s.id===F.id)
     const next=state.studies.find(s=>s.id===F.id)
     const redraw=!F.id||current?.updated!==next?.updated||state.crust!==F.state.crust

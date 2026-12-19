@@ -179,17 +179,20 @@ function channels(s) {
   const review=s.sessions.filter(p=>p.status==='review')
   return `<section class="panel rw-stack">
     <div class="rw-h"><h2>Interviews by cohort</h2><span class="rw-fill"></span>
-    <small class="muted">${e(window.F.state.voiceStatus)}</small>${open?button('Sync voice','sync-voice','small'):''}</div>
+    <small class="muted">${e(window.F.state.voiceStatus)}</small>${open&&window.F.state.voiceStatus?button('Sync voice','sync-voice','small'):''}</div>
+    ${open?`<div class="rw-h">${button('Email voice link','voice-email','primary')}
+      <a class="btn" target="_blank" rel="noreferrer" href="${e(window.F.state.hostedVoiceUrl)}">Open Maya ↗</a>
+      <small class="muted">Hosted by ElevenLabs · Uses Maya’s published script · No automatic import</small></div>`:''}
     ${review.length ? `<div><strong>Voice interviews awaiting review</strong>${review.map(personRow).join('')}</div>`:''}
     ${s.voiceGroups.map(g=>`<div class="rw-entry">
       <div class="rw-h"><strong>${e(g.code===s.id?'Unassigned volunteers':g.name)}</strong>
       <span class="muted">${g.count} usable · ${g.telegram} Telegram · ${g.voice} voice</span>
       <span class="rw-fill"></span>${open?`
       <a class="btn small primary" href="/static/voice.html#${e(g.code)}" target="_blank" rel="noopener">Start voice ↗</a>
-      ${button('Copy voice link','voice-copy','small',g.code)}
+      ${button('Copy cohort link','voice-copy','small',g.code)}
       ${s.telegramUrl?button('Copy Telegram link','telegram-copy','small',g.code):''}`:''}</div>
       ${g.count?`<p>${e(g.insight)}</p>`:''}</div>`).join('')}
-    ${open?'<small class="muted">Voice links include the guide, cohort description and current research themes. Share only participant-safe studies. Copy a fresh link when insights change.</small>':''}
+    ${open?'<small class="muted">Cohort links include the guide, cohort description and research themes. Email voice link shares only Maya’s public URL.</small>':''}
   </section>`
 }
 export function live(s) {
@@ -431,6 +434,42 @@ async function click(target,s,state) {
     return
   }
   if(key==='review-search')return reviewSearch(s,v)
+  if(key==='voice-email'){
+    const body = 'Hi,\n\nWould you like to try a short voice interview with Maya, our AI interviewer?\n\n'+state.hostedVoiceUrl+
+      '\n\nOpen the link in your browser, start the interview and allow microphone access. You can answer aloud. Participation is optional. ElevenLabs may retain audio and transcripts. Please avoid personal details and end the call whenever you like.\n\nThank you,\nVolkano-AI'
+    f.modal(`<div class="rw-stack"><h2>Email a voice interview</h2>
+      <p>Review the invitation in Gmail before sending. The public link uses Maya’s current script and does not identify the participant or study.</p>
+      ${s.profiles.length && state.crust?`<select id="voice-profile" class="input" aria-label="Crustdata profile"><option value="">Choose a profile</option>
+        ${s.profiles.map(p=>`<option value="${e(p.id)}">${e(p.name)} · ${e(p.company)}</option>`).join('')}</select>
+        ${button('Look up business email · uses Crustdata credits','voice-lookup')}`:''}
+      <label>Recipient<input class="input" type="email" id="voice-recipient" required placeholder="name@example.com"></label>
+      <p id="voice-contact-status" role="status"></p>
+      <a class="btn primary" id="voice-compose" target="_blank" rel="noreferrer">Open Gmail draft ↗</a></div>`)
+    const input=document.getElementById('voice-recipient')
+    const compose=document.getElementById('voice-compose')
+    const refresh=()=>{
+      const params=new URLSearchParams({view:'cm',fs:'1',to:input.value,su:'A short voice interview with Maya',body})
+      if(input.validity.valid)compose.href='https://mail.google.com/mail/?'+params
+      else compose.removeAttribute('href')
+    }
+    input.oninput=refresh
+    compose.onclick=()=>input.reportValidity()
+    const profile=document.getElementById('voice-profile')
+    if(profile)profile.onchange=()=>{input.value='';refresh()}
+    input.focus()
+    return
+  }
+  if(key==='voice-lookup'){
+    const profile=document.getElementById('voice-profile'),pid=profile.value
+    if(!pid)return f.toast('Select one profile first.')
+    const {result}=await f.act('voiceContact',s.id,{pid,confirmed:true})
+    if(!profile.isConnected||profile.value!==pid)return
+    const input=document.getElementById('voice-recipient')
+    input.value=result.emails[0]||''
+    input.oninput()
+    document.getElementById('voice-contact-status').textContent=input.value?'Verify the address before sending.':'No deliverable email found. Enter a verified address.'
+    return
+  }
   if(key==='voice-copy'||key==='telegram-copy'){
     const group=s.voiceGroups.find(g=>g.code===v)
     const url=key==='voice-copy'?group.url:'https://t.me/volcanointerviewbot?start='+v

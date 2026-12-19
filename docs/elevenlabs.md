@@ -7,7 +7,7 @@ Edit the existing ElevenLabs agent `agent_0601ma6vdvgqe96t0w5wt7zkqagb`. Save an
 Paste the following into the first message field.
 
 ```text
-Hi! I’m the AI interviewer for Volkano-AI, a research company. We’re studying {{study_title}}. Taking part is optional. ElevenLabs processes your voice and may retain the recording. We save your answers for research insights and may use excerpts for AI analysis and reports. Please leave out personal or customer details. You can say stop at any time. If you’d like to take part, please say yes. Otherwise, say no.
+Hi, I’m Maya, an AI interviewer at Volkano-AI. Our short study is about {{study_title}}. Taking part is optional. ElevenLabs processes your voice and may save the recording. We use answers for research and AI analysis. Please leave out personal details. You can say stop anytime. Would you like to participate? Please say yes or no.
 ```
 
 ## System prompt

@@ -146,7 +146,8 @@ def snapshot():
             enrichment=True,
             codex=bool(shutil.which("codex") and not os.getenv("FIELDWORK_OFFLINE")),
         )
-    out["voiceStatus"] = VOICE_STATUS if voice.key() else "Remote sync needs a key"
+    out["voiceStatus"] = VOICE_STATUS if voice.key() else ""
+    out["hostedVoiceUrl"] = "https://elevenlabs.io/app/talk-to?agent_id=" + voice.AGENT
     for s in out["studies"]:
         if s["mode"] != "sim" and s["status"] != "draft":
             groups = [c["name"] for c in s["cohorts"]]
@@ -576,6 +577,12 @@ def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
     sid = str(data.get("id", ""))
     if name == "syncVoice":
         return sid, {"message": sync_voice()}
+    if name == "voiceContact":
+        if data.get("confirmed") is not True:
+            raise ValueError("Confirm one contact lookup.")
+        with LOCK:
+            profile = prospect(study(sid), data["pid"]).copy()
+        return sid, {"emails": providers.contact_options(KEY, profile)}
     if name == "connect":
         key = engine.clean(data["key"], 1024)
         if not key.isascii() or not all(32 < ord(c) < 127 for c in key):

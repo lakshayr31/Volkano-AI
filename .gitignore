@@ -1,0 +1,12 @@
+__pycache__/
+.ruff_cache/
+data/
+*.csv
+.claude-output/
+output/
+*.pem
+*.key
+.venv/
+*.env
+.env*
+.DS_Store

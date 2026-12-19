@@ -1,0 +1,451 @@
+// Results are always scoped to a single experiment and a single evidence source.
+const e = value => window.F.esc(String(value ?? ''))
+const icon = (name, size = 16) => window.F.icon(name,size)
+const button = (label,doWhat,style='',value='') =>
+  `<button type="button" class="btn ${style}" data-r="${doWhat}" data-value="${e(value)}">${label}</button>`
+const link = (label, href, style='') => `<a class="btn ${style}" href="#${e(href)}">${label}</a>`
+const badge = (label,tone='') => `<span class="badge rw-badge ${tone}">${e(label)}</span>`
+const empty = title => `<div class="rw-empty">${icon('layers',23)} ${e(title)}</div>`
+const source = () => window.F.mode === 'live' ? 'live' : 'sim'
+const available = (items,mode=source()) => (items || []).filter(p => p.mode===mode)
+const time = t => t ? new Date(t*1000).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'}) : ''
+const pct = (n,t) => t ? Math.min(100, Math.max(0,n/t*100)) : 0
+const progress = (n,total) => `<div class="progress rw-progress"><i style="width:${pct(n,total)}%"></i></div>`
+const interviewCount = n => n+' interview'+(n===1?'':'s')
+const sourceLabel = mode => mode === 'sim' ? 'Simulation' : 'Volunteer'
+const sourceRoute = (s,mode) => s.status==='draft'?'setup/'+s.id:'report/'+s.id+'/'+mode
+const statusText = {invited:'Invited',no_reply:'No reply',screened_out:'Ineligible',active:'In progress',rejected:'Rejected',usable:'Usable',withdrawn:'Withdrawn'}
+const view = new Map()
+const preview = new Map()
+const studyUI = s => {
+  const key = s.id+':'+source()
+  if (!view.has(key)) view.set(key,{filter:'all',tab:'claims',limit:7})
+  return view.get(key)
+}
+function lanes(s) {
+  if(s.mode!=='both') return badge(sourceLabel(source()),source()==='sim'?'rw-gold':'rw-teal')
+  return `<div class="rw-toggle">${['sim','live'].map(m=>button(sourceLabel(m),'lane',source()===m?'on':'',m)).join('')}</div>`
+}
+function transcript(p,short=false) {
+  const turns = short ? p.transcript.slice(-2) : p.transcript
+  return turns.map(t=>`<div class="rw-turn ${t.role==='user'?'answered':''}"><span>${t.role==='user'?'Respondent':'Interviewer'}</span>${e(t.text)}</div>`).join('')
+}
+function participant(s,pid) {
+  const p=available(s.sessions).find(x=>x.id===pid)
+  if(!p) return empty('No source interview')
+  const fields=Object.entries(p.fields||{})
+  return `<div class="rw-details"><div class="eyebrow">${sourceLabel(p.mode)} · ${e(p.id)}</div><h2>${e(p.name||'Volunteer')}</h2>
+    <div class="rw-h">${badge(statusText[p.status])} ${e([p.cohort,p.city].filter(Boolean).join(' · '))}</div>
+    ${p.reason?`<p class="rw-why">${e(p.reason)}</p>`:''}
+    <h3>Recorded answers</h3><dl class="rw-fields">${fields.map(([k,v])=>`<dt>${e(k.replaceAll('_',' '))}</dt><dd>${e(v ?? 'Unknown')}</dd>`).join('')||'<dt>None yet</dt>'}</dl>
+    <h3>Interview transcript</h3>${transcript(p)||empty('No responses')}</div>`
+}
+function personRow(p) {
+  return button(`<span class="rw-avatar">${e((p.name||'V').split(' ').slice(0,2).map(n=>n[0]).join(''))}</span>
+    <span class="rw-person"><strong>${e(p.name||'Volunteer')}</strong><small>${e([p.city,p.cohort].filter(Boolean).join(' · ')||p.id)}</small></span>
+    ${badge(statusText[p.status],{usable:'rw-teal',active:'rw-blue',rejected:'rw-gold'}[p.status])}${icon('chevron-right',14)}`,'person','rw-personrow',p.id)
+}
+function sourceList(s,ids,title,vote) {
+  const set=new Set(ids)
+  const rows=available(s.sessions).filter(p=>set.has(p.id))
+  const grouped=vote&&rows.length ? [['supportIds','For'],['againstIds','Against'],['mixedIds','Mixed']].map(([key,label])=>{
+    const group=rows.filter(p=>vote[key]?.includes(p.id))
+    return group.length?`<h3>${label} · ${group.length}</h3>${group.map(personRow).join('')}`:''
+  }).join('') : ''
+  window.F.modal(`<div class="rw-details"><span class="eyebrow">${sourceLabel(source())} · ${interviewCount(rows.length)}</span><h2>${e(title)}</h2>${grouped||rows.map(personRow).join('')||empty('No matching interviews')}</div>`)
+}
+function funnel(m) {
+  return `<div class="rw-funnel">${[['invited','Invited'],['replied','Replied'],['qualified','Qualified'],['completed','Completed'],['rejected','Rejected'],['usable','Usable']].map(([key,label])=>button(`<span>${label}</span><b>${e(m[key])}</b>`,'metric','rw-number '+key,key)).join('')}</div>`
+}
+function coverage(s,m) {
+  const groups=m.coverage || []
+  return `<div class="panel rw-coverage">
+    <div class="rw-h"><h3>Sample coverage</h3><span class="muted">${m.active} active</span>
+    <span class="rw-fill"></span>${icon('clock')} <span class="muted">ETA</span> <strong>${e(m.eta||'Estimating')}</strong></div>
+    <div class="rw-cohorts">${groups.map(c=>`<div><div class="rw-h"><span>${e(c.name)}</span><b>${c.usable}${c.target?'/'+c.target:' usable'}</b></div>${c.target?progress(c.usable,c.target):''}</div>`).join('') || progress(m.usable,s.target)}</div>
+    ${funnel(m)}</div>`
+}
+function participants(s) {
+  const ui=studyUI(s), sessions=available(s.sessions)
+  const current=sessions.find(p=>p.status==='active')
+  const facts=Object.entries(current?.fields||{}).filter(([key])=>!/^Q\d+$/.test(key)).slice(0,3)
+  const tags=facts.map(([key,value])=>badge(key.replaceAll('_',' ')+' · '+String(value).slice(0,42),'rw-teal')).join('')
+  const list=sessions.filter(p=>ui.filter==='all'||ui.filter===p.status).reverse().sort((a,b)=>Number(b.status==='active')-Number(a.status==='active'))
+  return `<div class="panel rw-column">
+    <div class="rw-h"><h2>Interviews</h2><span class="rw-fill"></span>
+    <select class="rw-filter" aria-label="Filter interviews">${Object.entries({all:'All statuses',...statusText}).map(([v,label])=>`<option value="${v}" ${ui.filter===v?'selected':''}>${label}</option>`).join('')}</select></div>
+    ${current&&ui.filter==='all'?`<div class="rw-inprogress"><div class="rw-h"><span class="rw-dot"></span><strong>${e(current.name)}</strong><span class="rw-fill"></span>${button('Open transcript','person','small',current.id)}</div>${transcript(current,true)}${tags?`<div class="rw-h">${tags}</div>`:''}</div>`:''}
+    ${list.slice(0,ui.limit).map(personRow).join('') || empty('No interviews')}
+    ${list.length>ui.limit ? button('Load more','more','small') : ''}
+    </div>`
+}
+const sampleLimit = () => source()==='sim'
+  ? 'These interviews are fictional, so statistical significance would say nothing about real customers.'
+  : 'Volunteers chose to participate. We report counts without testing statistical significance for the wider population.'
+function claims(m,showLimit=false) {
+  const rows=m.hypotheses || []
+  if (!rows.length) return empty('No hypotheses')
+  return `<div class="rw-claims"><div class="rw-legend"><span>Hypothesis</span><span>For</span><span>Against</span><span>Mixed</span></div>
+    ${rows.map((h,i)=>button(`<span class="rw-hyp">${e(h.name)}<small>${h.ids.length} / ${m.usable} coded</small></span><strong>${h.support}</strong><strong>${h.against}</strong><strong>${h.mixed}</strong>`,'claim','rw-claim',i)).join('')}</div>
+    <div class="rw-h">${badge('Descriptive only')}<span class="muted">${source()==='sim'?'Fictional interviews':'Volunteer interviews'}</span></div>${showLimit?'<small class="muted">'+sampleLimit()+'</small>':''}`
+}
+function decision(d) {
+  return `<article class="rw-decision">
+   <div class="rw-h"><span class="eyebrow">${icon('sparkles')} Director review</span><span class="rw-fill"></span><small>${time(d.time)} IST</small></div>
+   <h3>${e(d.title)}</h3>
+   ${d.quote?`<blockquote>“${e(d.quote)}”</blockquote>`:''}
+   <p>${e(d.reason)}</p>
+   ${d.before||d.after?`<div class="rw-diff"><div><small>Before</small>${e(d.before)}</div>${icon('arrow-right')}<div><small>Next</small>${e(d.after)}</div></div>`:''}
+   ${d.probe?`<p><b>New probe</b> &nbsp;${e(d.probe)}</p>`:''}
+   ${d.pid?button('Source interview '+icon('arrow-right'),'person','small',d.pid):''}
+   </article>`
+}
+function references(s,text) {
+  return available(s.sessions).filter(p=>p.status==='usable' && text.includes(p.id))
+    .map(p=>button(icon('link',13)+' '+e(p.name||p.id),'person','small',p.id)).join(' ')
+}
+function findings(s,m) {
+  const ds=available(s.decisions).reverse(), feed=available(s.feed).reverse(), ui=studyUI(s)
+  const list=feed.map(item=>`<div class="rw-entry"><strong>${e(item.title)}</strong><small>${time(item.time)} IST</small><p>${e(item.text)}</p>${references(s,item.text)}</div>`).join('')
+  return `<div class="panel rw-column"><div class="rw-h"><h2>Evidence</h2><span class="rw-fill"></span>${button(icon('brain')+' Ask director','director','small')}</div>
+    <div class="rw-tabs">${[['claims','Hypotheses'],['feed','Research feed'],['changes','Reviews · '+ds.length]].map(([t,label])=>button(label,'tab',t===ui.tab?'on':'',t)).join('')}</div>
+    ${ui.tab==='claims'?claims(m,true)+(ds.length?decision(ds.find(d=>d.theme)||ds[0]):empty('Review pending')):ui.tab==='changes'?ds.map(decision).join('')||empty('Review pending'):list||empty('No updates')}
+    </div>`
+}
+export function live(s) {
+  contextId=s.id
+  if(s.status==='draft') return `<section class="panel rw-empty">${icon('users',32)}<h2>Review your audience</h2>${link('Find respondents','audience/'+s.id,'primary')}</section>`
+  const m=s.stats[source()]
+  return `<div class="rw-stack">
+    <div class="rw-h">${lanes(s)}<span class="rw-fill"></span>
+     ${s.status==='running'?button(icon('pause')+' Pause','pause','small'):s.status==='paused'?button(icon('play')+' Resume','resume','small'):''}
+     ${s.status==='running'&&source()==='sim'&&m.usable<s.target ?button('Finish batch '+icon('arrow-right'),'advance','small'):''}
+     ${s.mode!=='sim'&&s.status!=='paused'&&s.stats.live.usable<s.target?link(icon('message')+' Try interview','interview/'+s.id,'small'):link(icon('eye')+' Preview','preview/'+s.id,'small')}
+     ${link('View report '+icon('arrow-right'),'report/'+s.id,'primary')}</div>
+    ${coverage(s,m)}
+    <div class="rw-columns">${participants(s)}${findings(s,m)}</div></div>`
+}
+
+function distribution(s,key,name) {
+  const counts=new Map()
+  const rows=available(s.sessions).filter(p=>p.status==='usable')
+  for(const p of rows) {
+    const v=p[key]||'Unknown'
+    counts.set(v,1+(counts.get(v)||0))
+  }
+  return `<div class="rw-dist"><h3>${e(name)}</h3>${[...counts.entries()].sort((a,b)=>b[1]-a[1]).map(([label,n])=>`<div><div class="rw-h">${e(label)}<span class="rw-fill"></span><b>${n}</b></div>${progress(n,rows.length)}</div>`).join('') || '—'}</div>`
+}
+function reportChat(s) {
+  const useCodex=source()==='sim'&&window.F.state?.codex
+  const labels={ready:'Codex CLI',local:'Local rules'}
+  return `<section class="panel rw-ask rw-column rw-screen"><h2>Ask your research</h2>
+    <div class="rw-chatlog">${available(s.qa).map(t=>`<div class="rw-turn ${t.role==='user'?'answered':''}"><span>${t.role==='user'?'You':e(labels[t.engine]||'Local evidence')}</span>${e(t.text)}${t.role==='assistant'?references(s,t.text):''}</div>`).join('')}</div>
+    <form data-rform="ask" class="rw-stack"><input class="input" name="text" placeholder="What differed between cities?" aria-label="Research question" required maxlength="1000">
+    <div class="rw-h"><select name="engine" aria-label="Analysis engine" class="rw-select"><option value="ask">Local evidence</option><option value="assist" ${useCodex?'selected':''}>Codex CLI</option></select><span class="rw-fill"></span><button class="btn primary">Ask ${icon('send')}</button></div></form></section>`
+}
+export function report(s) {
+  contextId=s.id
+  const mode=source(),m=s.stats[mode],r=s.reports[mode]
+  const ds=available(s.decisions).reverse()
+  const asked=available(s.sessions).filter(p=>p.started)
+  const duration=asked.length?Math.max(...asked.map(p=>p.ended||p.started))-Math.min(...asked.map(p=>p.started)):0
+  const durationLabel=duration>=60?Math.ceil(duration/60)+' min':Math.round(duration)+' s'
+  return `<div class="rw-stack rw-report">
+    <div class="rw-h rw-screen">${lanes(s)}<span class="rw-fill"></span>
+      ${link('View interviews','live/'+s.id,'small')}${button(icon('download')+' Print / PDF','print','small')}
+      ${button(icon('plus')+' Follow-up study','followup','primary')}</div>
+    <article class="panel rw-answer">
+      <div class="rw-h"><span class="eyebrow">${sourceLabel(mode)} report</span>${badge(m.usable<s.target?'Interim':'Target met')}${badge('Descriptive only')}</div>
+      <small class="rw-limit">${mode==='sim'&&s.scenarios?.length?'The simulation rotates '+s.scenarios.length+' fictional scripts. Repeated answers cannot establish statistical significance.':sampleLimit()}</small>
+      <h2>${e(s.objective||s.prompt)}</h2>
+      <p>${e(m.usable?r.answer:'No usable interviews yet.')}</p>
+      <div class="rw-h"><strong>${m.usable} / ${s.target} usable</strong> · ${m.invited} invited · ${m.rejected} rejected ${m.invited?'· '+Math.round(100*m.replied/m.invited)+'% replied':''} ${m.completed?'· '+Math.round(100*m.rejected/m.completed)+'% rejected':''} ${asked.length?'· '+durationLabel+' elapsed':''}</div>
+    </article>
+    <div class="rw-columns">
+     <div class="rw-stack">
+      <section class="panel rw-column"><h2>Key findings</h2>
+      ${(m.usable?r.findings:[]).map(f=>`<article class="rw-finding"><h3>${e(f.title)}</h3><p>${e(f.text)}</p>${f.quote?`<blockquote>“${e(f.quote)}”</blockquote>`:''}${f.pid?button('Interview '+e(f.pid)+' '+icon('arrow-right'),'person','small',f.pid):''}</article>`).join('')||empty('Awaiting evidence')}</section>
+      <section class="panel rw-column"><h2>Hypotheses</h2>${claims(m)}</section>
+      ${ds.length?`<section class="panel rw-column"><h2>What changed during research</h2>${ds.map(decision).join('')}</section>`:''}
+     </div>
+     <div class="rw-stack">
+      ${reportChat(s)}
+      <section class="panel rw-column"><h2>Participant mix</h2><div class="rw-distgrid">${distribution(s,'city','Geography')}${distribution(s,'income','Annual income')}</div></section>
+      <section class="panel rw-column"><h2>Behavioural groups</h2>${(m.usable?r.personas:[]).map((p,i)=>`<div class="rw-finding"><h3>${e(p.name)}</h3><p>${e(p.text)}</p>${button(interviewCount(p.ids.length)+' '+icon('arrow-right'),'persona','small',i)}</div>`).join('')||empty('Awaiting evidence')}</section>
+      <section class="panel rw-column"><h2>Study limits</h2>${r.limitations.map(l=>`<p>${e(l)}</p>`).join('')}</section>
+     </div>
+    </div>
+  </div>`
+}
+
+// Derive context from source records so a draft never inherits other studies’ counts.
+let contextId=''
+const terms=s=>new Set((s.prompt+' '+s.title).toLowerCase().match(/[a-z]{4,}/g)?.filter(v=>!['what','when','which','where','customers','their','that','about','with','does','have','they','from','understand'].includes(v))||[])
+function capabilities(state,s,mode) {
+  const m=s.stats[mode],r=s.reports[mode],keys=terms(s)
+  const others=state.studies.filter(t=>t.id!==s.id)
+  const match=others.filter(t=>t.mode==='both'||t.mode===mode).map(t=>({t,score:[...terms(t)].filter(word=>keys.has(word)).length})).sort((a,b)=>b.score-a.score).find(k=>k.score)
+  const other=match?.t, earlier=other?.reports[mode]?.findings[0]
+  const conflict=m.hypotheses.find(h=>h.support&&h.against)
+  const seen=new Set(others.flatMap(t=>t.profiles.map(p=>p.id)).filter(Boolean))
+  const repeated=s.profiles.filter(p=>p.id&&seen.has(p.id)).length
+  const gaps=mode==='sim'?m.coverage.filter(c=>c.target>c.usable).length:Number(m.usable<s.target)
+  const underfilled=Object.entries(s.geo).filter(([city,pct])=>available(s.sessions,mode).filter(p=>p.status==='usable'&&p.city===city).length < Math.floor(pct*s.target/100)).map(([city])=>city)
+  const biased=s.questions.find(q=>/don't you|don’t you|wouldn't you|shouldn't|surely|do you agree|obviously/i.test(q.text))
+  const history=available(s.decisions,mode).reverse()
+  const latest=history.find(d=>d.theme)||history[0], probe=latest?.probe||s.questions.find(q=>q.kind==='conditional')?.text
+  const rows=available(s.sessions,mode).filter(p=>p.status==='usable')
+  const unknown=rows.filter(p=>!p.income||/unknown|undisclosed/i.test(p.income)).length
+  return [
+   ['book','Brand memory',state.context||'Add category, product and audience details for the next study.',button('Edit context','brand','small')],
+   ['link','Related research',other?(earlier?.title?earlier.title+' · '+earlier.text:other.title):'No shared topic in this source yet.',other?button('Use related study','related','small',other.id):link('Browse studies','experiments','small'),other],
+   ['target','Reuse a hypothesis',s.hypotheses[0]||'Add a hypothesis in Design.',s.hypotheses.length?button('Create linked draft','carry','small','hypothesis'):link('Open design','setup/'+s.id,'small')],
+   ['filter','Contradictory answers',conflict?`${conflict.name} · ${conflict.support} for, ${conflict.against} against`:'No two-sided evidence yet.',conflict?button('Compare responses','claim','small',m.hypotheses.indexOf(conflict)):link(s.status==='draft'?'Review brief':'Review report',sourceRoute(s,mode),'small')],
+   ['users','Profile overlap',s.profiles.length?`${repeated} of ${s.profiles.length} profile IDs also appear in other studies.`:'No professional profiles selected.',link('Inspect audience','audience/'+s.id,'small')],
+   ['chart','Coverage gaps',`${gaps} group${gaps===1?'':'s'} below target. Income missing for ${unknown} of ${interviewCount(rows.length)}. ${underfilled.length?'Below target · '+underfilled.join(', '):''}`,link('Review quotas','audience/'+s.id,'small')],
+   ['message','Question bias',biased?.text||'Review wording before respondents see the guide.',link('Review questions','setup/'+s.id,'small')],
+   ['wand','Adaptive probes',probe||'Try an unexpected answer and inspect the next question.',link('Try the form','preview/'+s.id,'small')],
+   ['brain','Research director',latest?.reason||'Review starts after a group completes.',latest?.pid?button('See source','person','small',latest.pid):link('View research','live/'+s.id,'small')],
+   ['sparkles','Next experiment',r.findings[0]?r.findings[0].title+' · '+r.findings[0].text:'Start a new study from this research question.',button('Draft follow-up','followup','small')]
+  ]
+}
+export function context(state) {
+  const s=state.studies.find(x=>x.id===contextId)||state.studies[0]
+  if(!contextId&&s?.mode==='both') window.F.mode='sim'
+  if(s)contextId=s.id
+  const mode=s?.mode==='both'?source():s?.mode
+  return `<div class="rw-stack rw-context">
+    <div class="rw-h"><h1>Context &amp; AI</h1><span class="rw-fill"></span>${button(icon('edit')+' Edit brand context','brand')}</div>
+    <section class="panel rw-brand"><div class="eyebrow">Shared across experiments</div><h2>${e(state.brand)}</h2><p>${e(state.context||'Add the brand and its customers to give new studies a starting point.')}</p></section>
+    ${s?`<div class="rw-h"><label for="rw-source">Source study</label>
+     <select class="rw-select" id="rw-source">${state.studies.map(t=>`<option value="${e(t.id)}" ${t===s?'selected':''}>${e(t.title)}</option>`).join('')}</select>
+     ${s.mode==='both'?lanes(s):badge(sourceLabel(mode))}</div>
+    <div class="rw-cards">${capabilities(state,s,mode).map(([ic,title,text,action,anchor],i)=>`<article class="panel">
+      <div class="rw-h">${icon(ic,19)}<span class="eyebrow">${String(i+1).padStart(2,'0')}</span></div>
+      <h3>${e(title)}</h3><p>${e(text)}</p>
+      <div class="rw-source">${i===0?e(state.brand):link(icon('link',12)+' '+e((anchor||s).title),sourceRoute(anchor||s,mode),'rw-source-link')}</div><div>${action||''}</div>
+    </article>`).join('')}</div>`:`<div>${link('Start research','home','primary')}</div>`}
+   </div>`
+}
+
+function previewTurn(s,p,text) {
+  p.transcript.push({role:'user',text})
+  const probe=/pantry|office|workplace|employer/i.test(text)?'What happened the last time it wasn’t available at work?':
+    /expensive|price|costly|too much/i.test(text)?'What did you compare the price with, and what did you actually choose?':
+    /taste|flavour|sweet|bitter/i.test(text)?'What did you do with the rest of it?':
+    /blinkit|zepto/i.test(text)?'Which other options did you look at before ordering?':''
+  if(text!=='[Skipped]'&&probe&&!p.usedProbe&&!p.transcript.some(q=>q.text===probe)) {
+    p.usedProbe=true
+    p.transcript.push({role:'assistant',text:probe})
+    p.canSkip=true
+    return
+  }
+  p.index++
+  p.usedProbe=false
+  while(p.index<s.questions.length) {
+    const q=s.questions[p.index]
+    const terms=String(q.when||'').toLowerCase().split(/[,|]/).map(word=>word.trim()).filter(Boolean)
+    const answers=p.transcript.filter(t=>t.role==='user').map(t=>t.text).join(' ').toLowerCase()
+    if(q.kind!=='conditional'||!terms.length||terms.some(word=>answers.includes(word))) {
+      p.transcript.push({role:'assistant',text:q.text})
+      p.canSkip=q.kind!=='required'
+      return
+    }
+    p.index++
+  }
+  p.status='finished'
+}
+const sessionKey=s=>'fieldwork-volunteer-'+s.id
+const modePreview=()=>window.F.page==='preview'
+const respondent=s=>modePreview()?preview.get(s.id):available(s.sessions,'live').find(p=>p.id===sessionStorage.getItem(sessionKey(s)))
+function volunteerDetails(s) {
+  const options=[
+    ['city','City',Object.keys(s.geo||{})],
+    ['income','Annual income',Object.keys(s.income||{})],
+    ['age','Age range',Object.keys(s.age||{})],
+    ['cohort','Which group fits you?',s.cohorts.map(c=>c.name)]
+  ]
+  return `<details class="rw-demographics"><summary>About you · optional</summary>
+   <div class="rw-distgrid">${options.map(([key,label,items])=>`<label>${label}
+      <select class="rw-select" name="${key}"><option value="">Choose…</option>
+       ${items.map(v=>`<option value="${e(v)}">${e(v)}</option>`).join('')}
+       <option value="">Prefer not to answer</option></select>
+    </label>`).join('')}</div></details>`
+}
+export function interview(s) {
+  const demo=modePreview()
+  if(demo&&preview.get(s.id)?.version!==JSON.stringify(s.questions))preview.delete(s.id)
+  const p=respondent(s)
+  const leave=link(icon('arrow-left')+' '+(demo?'Back to study':'Return'),(demo&&s.status==='draft'?'setup/':'live/')+s.id,'small')
+  const heading=`<div class="rw-h">${badge(demo?'Preview · unsaved':'Volunteer interview',demo?'rw-gold':'rw-teal')}<span class="rw-fill"></span>${demo?leave:''}</div>
+    <h1>${e(s.title)}</h1>`
+  let body=''
+  if(!demo&&(s.mode==='sim'||s.status!=='running')&&(!p||p.status==='active')) {
+    body=`<p>Interview unavailable. Please check with the researcher.</p>${leave}`
+  } else if(!p) {
+    body=demo?`<p>Preview the guide and its follow-up prompts. Your answers stay in this preview.</p>${button('Try the first question '+icon('arrow-right'),'start','primary')}`:
+     `<p>Taking part is optional. Your answers will be saved in a local research file and may appear in the study report. You may stop at any point. Stopping excludes this session from findings but does not erase previous replies.</p>
+     <p>If the researcher uses Codex for analysis, excerpts from your answers will be sent to OpenAI. Please leave out names, contact details and sensitive information.</p>
+     <form class="rw-stack" data-rform="consent">${volunteerDetails(s)}
+      <button class="btn primary">I agree · Start interview ${icon('arrow-right')}</button>
+     </form>${leave}`
+  } else if(p.status!=='active') {
+    body=`<h2>${demo?'Preview complete':p.status==='withdrawn'?'Interview stopped':'Thanks for your time'}</h2>
+       ${demo?button('Restart preview','start','primary'):button('Finish','finish','primary')}${demo?leave:''}`
+  } else {
+    body=`<div class="rw-chatlog">${transcript(p)}</div>
+     <form class="rw-stack" data-rform="reply">
+      <textarea rows="3" aria-label="Your answer" name="text" class="input" placeholder="Your answer…" maxlength="1800" required></textarea>
+      <div class="rw-h">${demo?button('Restart','start','small'):button('Stop','stop','small')}
+       <span class="rw-fill"></span>${p.canSkip?button('Skip','skip','small'):''}
+       <button class="btn primary">Send answer ${icon('send')}</button></div>
+     </form>`
+  }
+  return `<main class="rw-interview"><section class="panel rw-stack">${heading}${body}</section></main>`
+}
+
+function linkedStudy(s,type,relatedTo=null) {
+  const mode=source(), f=s.reports[mode].findings[0], d=available(s.decisions).reverse().find(d=>d.probe)
+  const ref=type==='hypothesis'?s.hypotheses[0]:d?.probe||(f?.title?`Investigate ${f.title.toLowerCase()} for ${s.title}`:s.prompt)
+  const hint=type==='hypothesis'?'Test this hypothesis with new participants':relatedTo?'Compare across studies':'Follow-up question'
+  const line=type==='hypothesis'?ref:d?.quote||f?.quote||s.prompt
+  const draft=relatedTo?`For "${relatedTo.title}", explore whether ${f?.title||s.hypotheses[0]||s.topic} from "${s.title}" also applies. ${ref}`:
+    type==='hypothesis'?'Test whether '+ref:ref
+  window.F.modal(`<form class="rw-stack" data-rform="draft">
+    <input type="hidden" name="source" value="${e(s.id)}">
+    <div class="eyebrow">New study · ${sourceLabel(mode)} source</div><h2>${hint}</h2>
+    <div class="rw-why"><strong>${e(s.title)}</strong><p>${e(line)}</p></div>
+    <label>Research question<textarea rows="4" name="prompt" class="input" maxlength="1600" required>${e(draft)}</textarea></label>
+    <p class="muted">This draft links to the original study. Respondents and counts stay separate.</p>
+    <button class="btn primary">Create linked draft ${icon('arrow-right')}</button></form>`)
+}
+async function click(target,s,state) {
+  const f=window.F,{r:key,value:v}=target.dataset
+  if(key==='brand') {
+    f.modal(`<form data-rform="brand" class="rw-stack"><h2>Brand context</h2>
+      <label>Brand name<input class="input" name="brand" required maxlength="90" value="${e(state.brand)}"></label>
+      <label>Products, audience and background<textarea class="input" maxlength="2500" name="context" rows="6">${e(state.context)}</textarea></label>
+      <button class="btn primary">Save brand context</button></form>`)
+    return
+  }
+  if(!s)return
+  const ui=studyUI(s)
+  if(key==='lane') {
+    f.mode=v
+    if(['report','live'].includes(f.page))history.replaceState(null,'','#'+f.page+'/'+s.id+'/'+v)
+  }
+  if(key==='tab') ui.tab=v
+  if(key==='more')ui.limit+=10
+  if(key==='print')return window.print()
+  if(key==='person')return f.modal(participant(s,v))
+  if(key==='metric')return sourceList(s,s.stats[source()].metricIds[v],v[0].toUpperCase()+v.slice(1))
+  if(key==='claim') {
+    const h=s.stats[source()].hypotheses[Number(v)]
+    return sourceList(s,h.ids,h.name,h)
+  }
+  if(key==='persona') {
+    const item=s.reports[source()].personas[Number(v)]
+    return sourceList(s,item.ids,item.name)
+  }
+  if(key==='director') {
+    const result=await f.act('assist',s.id,{task:'director',mode:source(),text:'Challenge the leading explanation. Identify a missing comparison and propose a neutral follow-up.'})
+    if(f.page!=='live'||f.id!==s.id)return
+    return f.modal(`<div class="rw-details"><div class="eyebrow">${e(result.result.engine)}</div><h2>Director review</h2><p>${e(result.result.text)}</p>${references(s,result.result.text)}</div>`)
+  }
+  if(key==='related')return linkedStudy(state.studies.find(t=>t.id===v),'related',s)
+  if(key==='followup'||key==='carry')return linkedStudy(s,v)
+  if(['pause','resume','advance'].includes(key)) await f.act(key,s.id)
+  if(key==='start') {
+    if(modePreview()) {
+      if(!s.questions.length)return f.toast('Add a question first')
+      const index=s.questions.findIndex(q=>q.kind!=='conditional')
+      const q=s.questions[index]
+      preview.set(s.id,{version:JSON.stringify(s.questions),status:'active',transcript:[{role:'assistant',text:q.text}],index,canSkip:q.kind!=='required'})
+    }
+  }
+  if(key==='finish') {
+    sessionStorage.removeItem(sessionKey(s))
+    f.mode='live'
+    return f.go('live/'+s.id)
+  }
+  if(key==='stop')await f.act('stop',s.id,{pid:respondent(s).id})
+  if(key==='skip') {
+    if(modePreview())previewTurn(s,respondent(s),'[Skipped]')
+    else await f.act('reply',s.id,{pid:respondent(s).id,text:'',skip:true})
+  }
+  f.render()
+}
+async function submit(form,s) {
+  const f=window.F,kind=form.dataset.rform,payload=Object.fromEntries(new FormData(form))
+  for (const key of ['text','prompt','brand']) if(key in payload&&!payload[key].trim())return f.toast('Enter a response first')
+  if(kind==='brand') {
+    await f.act('context','',payload)
+    f.close()
+  } else if(kind==='draft') {
+    const next=await f.act('followup',payload.source,{prompt:payload.prompt,source:payload.source,mode:source()})
+    f.close()
+    return f.go('setup/'+next.id)
+  } else if(kind==='consent') {
+    const response=await f.act('begin',s.id,{mode:'live',demographics:payload})
+    sessionStorage.setItem(sessionKey(s),response.result.pid)
+  } else if(kind==='reply') {
+    const p=respondent(s)
+    if(modePreview())previewTurn(s,p,payload.text.trim())
+    else await f.act('reply',s.id,{pid:p.id,text:payload.text})
+  } else if(kind==='ask') {
+    const answer=await f.act(payload.engine,s.id,{text:payload.text,mode:source(),task:'report'})
+    if(answer.result?.engine)f.toast(answer.result.engine)
+  }
+  f.render()
+}
+async function safeDo(el,fn) {
+  if(document.querySelector('[data-results-busy]'))return
+  const label=el.innerHTML
+  el.dataset.resultsBusy='yes'
+  el.disabled=true
+  try {
+    const codex=el.form?.elements.engine?.value==='assist'||(el.dataset.r==='director'&&window.F.state?.codex)
+    el.textContent=codex?'Asking Codex…':'Working…'
+    await fn()
+  } catch(error) {
+    console.warn('Research action failed',error.message)
+  } finally {
+    if(el.isConnected) {
+      el.innerHTML=label
+      el.disabled=false
+      delete el.dataset.resultsBusy
+    }
+  }
+}
+let handlers
+export function bindResults(state,s) {
+  const f=window.F
+  handlers?.abort()
+  if(!['live','report','interview','preview','context'].includes(f.page))return
+  handlers=new AbortController()
+  const signal=handlers.signal
+  if(f.page==='context') {
+    s=state.studies.find(x=>x.id===contextId)||state.studies[0]
+    if(s&&s.mode!=='both') f.mode=s.mode
+    document.querySelector('#rw-source')?.addEventListener('change',ev=>{
+      contextId=ev.target.value
+      f.render()
+    },{signal})
+  }
+  document.querySelector('.rw-filter')?.addEventListener('change',ev=>{
+    studyUI(s).filter=ev.target.value
+    studyUI(s).limit=7
+    f.render()
+  },{signal})
+  document.addEventListener('click',ev=>{
+    const target=ev.target.closest('[data-r]')
+    if(target)safeDo(target,()=>click(target,s,state))
+  },{signal})
+  document.addEventListener('submit',ev=>{
+    const form=ev.target.closest('[data-rform]')
+    if(!form)return
+    ev.preventDefault()
+    safeDo(form.querySelector('button:not([type="button"])'),()=>submit(form,s))
+  },{signal})
+  document.querySelectorAll('.rw-chatlog').forEach(log=>{log.scrollTop=log.scrollHeight})
+}

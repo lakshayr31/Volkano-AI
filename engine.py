@@ -323,7 +323,7 @@ def volunteer(s, demographics=None):
     )
 
 
-def respond(s, p, text, skip=False):
+def respond(s, p, text, skip=False, *, generated_probe=None):
     if p["status"] != "active":
         raise ValueError("This interview has ended.")
     if skip and not p["canSkip"]:
@@ -356,6 +356,8 @@ def respond(s, p, text, skip=False):
                 fields["City"] = p["city"] = c
         if not p.get("probing") and not p.get("retried"):
             fields["Q" + str(idx + 1)] = text[:120]
+    if generated_probe is not None:
+        probe = generated_probe
     if probe and not p.get("probing") and not any(t["text"] == probe for t in turns):
         turns.append(dict(role="assistant", text=probe))
         p.update(probing=True, canSkip=True)

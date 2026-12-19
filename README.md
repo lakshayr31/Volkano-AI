@@ -16,6 +16,24 @@ For a new prompt try “Why do Pune cyclists buy helmets in stores instead of or
 
 ## Connections and data
 
+### Telegram volunteer interviews
+
+1. Set `TELEGRAM_BOT_TOKEN` in the environment or copy `telegram-demo/.env.example` to `telegram-demo/.env` and fill in the token for @volcanointerviewbot. Never commit the token.
+2. Close any existing Fieldwork server and other pollers for this bot. On Windows double-click **Start Telegram.cmd**. Otherwise run `python3 server.py --telegram --open`. Leave the process running. Without the flag Telegram stays off.
+3. Launch a volunteer or mixed study. Open **Telegram interview** on its results screen or copy that link to share with a volunteer. A plain /start works when exactly one volunteer study is running. Anyone with the link can participate.
+4. Press Start, read the notice and reply Yes or No. Reply in text, /skip an optional question, /resume the current question or /stop to withdraw. One active interview per chat is supported. A participant who has not consented yet must reopen the link after a restart.
+5. Look in Volunteer results for the transcript. After consent, Telegram can use Codex to generate one optional follow-up per guide question from the study and up to six recent turns. Local rules take over if the model fails or FIELDWORK_OFFLINE=1. Prior replies remain in the local CSV after withdrawal. Chat IDs are replaced with a keyed digest. Rotating the bot token changes this digest, so rotate before starting a study.
+
+The worker uses long polling and calls the same Python function as the loopback-only JSON endpoint `POST /api/interview/respond`. No webhook, Node process or separate backend is needed. Keep the local server private. For a test client use a stable opaque session key, a unique integer update ID per message and the study ID from the link.
+
+```json
+{"channel":"telegram","session_id":"demo-chat","update_id":1,"invite_code":"STUDY_ID","consent":true,"response":null}
+```
+
+For the next turn send `{"channel":"telegram","session_id":"demo-chat","update_id":2,"response":"The office pantry was empty."}`. For commands replace response with action set to `skip`, `resume` or `stop`. A successful response includes `next_question`, `can_skip`, `interview_complete` and `stopped`. Replaying a saved update returns the session's current result without storing another answer.
+
+### Other connections
+
 **Crustdata → Connect** accepts a session-only key. Alternatively set `CRUSTDATA_API_KEY` before launch. **Search Crustdata** explicitly requests 1–10 professional profiles with [Person Search](https://docs.crustdata.com/person-docs/search/reference). It can consume credits. Screen for buying behaviour and income separately. No invitation, message or call is sent.
 
 The local, unencrypted `data/fieldwork.csv` holds append-only events, including prompts, profiles, answers, edits and decisions. Avoid sensitive information. Codex receives the research brief and brand context for design, and selected answer excerpts for analysis. Preview answers are unsaved. The server binds to loopback only. This is a single-user demo.

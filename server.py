@@ -21,6 +21,7 @@ import recruitment
 import providers
 import research
 import store
+import telegram_bot
 
 ROOT = Path(__file__).resolve().parent
 CSV = ROOT / "data" / "fieldwork.csv"
@@ -30,6 +31,7 @@ KEY = os.getenv("CRUSTDATA_API_KEY") or os.getenv("CRUSTDATA_TOKEN") or ""
 REV = 0
 CLI = threading.BoundedSemaphore(2)
 ENRICHING = set()
+TELEGRAM = None
 FILES = {"index.html", "app.js", "base.css", "results.js", "results.css", "workspace.js"}
 REVIEW = Path.home() / ".claude/skills/page-comments/overlay.js"
 
@@ -134,6 +136,11 @@ def snapshot():
         s.setdefault("discoveryRuns", [])
         for decision in s["decisions"]:
             decision["proposal"] = recruitment.proposal(s, decision)
+        for session in s["sessions"]:
+            session.pop("telegramKey", None)
+            session.pop("telegramUpdates", None)
+        if TELEGRAM and s["status"] == "running" and s["mode"] in ("live", "both"):
+            s["telegramUrl"] = "https://t.me/volcanointerviewbot?start=" + s["id"]
         s["stats"] = {m: research.metrics(s, m, time.time()) for m in ("live", "sim")}
         s["reports"] = {m: research.findings(s, m) for m in ("live", "sim")}
     return out
@@ -383,7 +390,95 @@ def step_through(s):
     return {k: v for k, v in working.items() if v != s.get(k)}
 
 
-def command(data):
+def telegram_study(code):
+    with LOCK:
+        choices = [s for s in DB["studies"] if s["status"] == "running"
+                   and s["mode"] != "sim" and (not code or s["id"] == code)]
+        if len(choices) != 1:
+            raise ValueError("Please use the Telegram link for a running volunteer study.")
+        return choices[0]["id"], choices[0]["title"]
+
+
+def interview_turn(data):
+    """Local Telegram adapter. Persist delivery IDs atomically with volunteer turns."""
+    key = engine.clean(data["session_id"], 128)
+    uid = data["update_id"]
+    if type(uid) is not int or uid < 0 or data.get("channel") != "telegram":
+        raise ValueError("Expected a Telegram update.")
+    action = data.get("action", "reply" if data.get("response") is not None else "begin")
+    if action not in ("begin", "reply", "skip", "stop", "resume"):
+        raise ValueError("Unknown interview action.")
+    with LOCK:
+        current = None
+        for s in DB["studies"]:
+            for p in s["sessions"]:
+                if p.get("telegramKey") != key:
+                    continue
+                if uid in p["telegramUpdates"]:
+                    return interview_result(p)
+                if p["status"] == "active":
+                    current = s, p
+        if current:
+            s, p = current
+            if data.get("invite_code") and data["invite_code"] != s["id"]:
+                raise ValueError("Send /stop before switching studies.")
+            if action in ("begin", "resume"):
+                return interview_result(p)
+            fields = dict(pid=p["id"], text=data.get("response"), skip=action == "skip")
+            updates = p["telegramUpdates"]
+        else:
+            if action == "stop":
+                return dict(next_question=None, interview_complete=True, stopped=True)
+            if action != "begin":
+                raise ValueError("No active interview. Use your study link to start.")
+            if data.get("consent") is not True:
+                raise ValueError("Consent required.")
+            s = study(data["invite_code"])
+            fields, updates = {}, []
+        generate = (action == "reply" and s["status"] == "running" and
+                    not p.get("probing") and not p.get("retried") and p.get("aiConsent"))
+        if generate:
+            answer = engine.clean(fields["text"], 2000)
+            brief = dict(objective=s["objective"], questions=s["questions"],
+                         turns=p["transcript"] + [dict(role="user", text=answer)])
+    probe = None
+    if generate:
+        try:
+            with CLI:
+                probe = providers.codex("probe", brief, "")["text"]
+        except ValueError:
+            pass  # Keep the guide usable when the model is unavailable.
+    with LOCK:
+        if current:
+            latest = next(q for q in s["sessions"] if q["id"] == p["id"])
+            if uid in latest["telegramUpdates"]:
+                return interview_result(latest)
+            if latest is not p:
+                raise ValueError("The interview changed. Send /resume to see the current question.")
+        else:
+            for other in DB["studies"]:
+                for prior in other["sessions"]:
+                    if prior.get("telegramKey") == key and (
+                        prior["status"] == "active" or uid in prior["telegramUpdates"]
+                    ):
+                        return interview_result(prior)
+        _, result = command(
+            dict(action="reply" if action == "skip" else action, id=s["id"], **fields),
+            generated_probe=probe,
+            ai_consent=data.get("ai_consent") is True,
+            telegram=dict(channel="telegram", telegramKey=key, telegramUpdates=updates + [uid]),
+        )
+        return interview_result(next(p for p in s["sessions"] if p["id"] == result["pid"]))
+
+
+def interview_result(p):
+    active = p["status"] == "active"
+    return dict(next_question=p["transcript"][-1]["text"] if active else None,
+                interview_complete=not active, can_skip=active and p["canSkip"],
+                stopped=p["status"] == "withdrawn")
+
+
+def command(data, *, telegram=None, generated_probe=None, ai_consent=False):
     global KEY, REV
     name = data["action"]
     sid = str(data.get("id", ""))
@@ -507,6 +602,8 @@ def command(data):
                 ):
                     raise ValueError("All interview slots are filled.")
                 p = engine.volunteer(s, data.get("demographics"))
+                if telegram:
+                    p["aiConsent"] = ai_consent
                 sessions.append(p)
             else:
                 pos = next(
@@ -527,8 +624,11 @@ def command(data):
                         "ended": time.time(),
                     }
                 else:
-                    p = engine.respond(s, sessions[pos], data.get("text", ""), data.get("skip", False))
+                    p = engine.respond(s, sessions[pos], data.get("text", ""), data.get("skip", False),
+                                       generated_probe=generated_probe)
                 sessions[pos] = p
+            if telegram:
+                p.update(telegram)
             update = {"sessions": sessions}
             result = {"pid": p["id"]}
             if p["status"] != "active":
@@ -628,13 +728,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return self.respond({}, 403)
-        if self.path != "/api/action":
+        if self.path not in ("/api/action", "/api/interview/respond"):
             return self.respond({}, 404)
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if self.headers.get_content_type() != "application/json" or not 0 < length <= 150000:
                 raise ValueError("Expected a small JSON request.")
             payload = json.loads(self.rfile.read(length))
+            if self.path == "/api/interview/respond":
+                return self.respond(interview_turn(payload))
             sid, result = command(payload)
             self.respond(dict(state=snapshot(), id=sid, result=result))
         except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
@@ -651,6 +753,7 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--csv", type=Path, default=CSV)
     parser.add_argument("--empty", action="store_true")
+    parser.add_argument("--telegram", action="store_true", help="Enable Telegram volunteer interviews")
     parser.add_argument(
         "--open", action="store_true", help="Open the local workspace in your web browser"
     )
@@ -658,7 +761,7 @@ def main():
     try:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     except OSError as error:
-        if not args.open or error.errno != errno.EADDRINUSE:
+        if args.telegram or not args.open or error.errno != errno.EADDRINUSE:
             raise
         existing = http.client.HTTPConnection("127.0.0.1", args.port, timeout=2)
         try:
@@ -670,6 +773,12 @@ def main():
         webbrowser.open(f"http://127.0.0.1:{args.port}/")
         return
     initialize(args.csv, not args.empty)
+    if args.telegram:
+        global TELEGRAM
+        TELEGRAM = telegram_bot.Bot(ROOT / "telegram-demo" / ".env", interview_turn, telegram_study)
+        TELEGRAM.check()
+        threading.Thread(target=TELEGRAM.poll, daemon=True).start()
+        print("Telegram enabled for @volcanointerviewbot", flush=True)
     threading.Thread(target=worker, daemon=True).start()
     print(f"Fieldwork ready at http://127.0.0.1:{args.port}/", flush=True)
     if args.open:

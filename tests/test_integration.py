@@ -285,6 +285,78 @@ class TestIntegration(unittest.TestCase):
         self.assertIn("Pune", self.view(sid)["strategies"][0]["query"])
         self.replay()
 
+    def test_telegram_interviews(self):
+        sid = self.create("live")
+        with patch.dict(os.environ, TELEGRAM_BOT_TOKEN="fixture"):
+            bot = server.telegram_bot.Bot(self.path, server.interview_turn, server.telegram_study)
+        with patch.object(server, "TELEGRAM", bot):
+            self.assertEqual(self.view(sid)["telegramUrl"], "https://t.me/volcanointerviewbot?start=" + sid)
+
+        def send(uid, text, chat=101):
+            with patch.object(bot, "call") as call:
+                bot.handle(dict(update_id=uid, message=dict(chat=dict(id=chat, type="private"), text=text)))
+                self.assertEqual(call.call_args.kwargs["chat_id"], chat)
+                return call.call_args.kwargs["text"]
+
+        welcome = send(1, "/start " + sid)
+        self.assertIn("Volkano-AI, a research company", welcome)
+        self.assertIn(self.view(sid)["title"], welcome)
+        self.assertIn("only for research", welcome)
+        self.assertIn("external AI service", welcome)
+        self.assertNotIn("OpenAI", welcome)
+        self.assertFalse(self.view(sid)["sessions"])
+        first = send(2, "/agree")
+        self.assertEqual(first, send(2, "/agree"))
+        self.assertIn("Reply Yes", send(3, "/start", 202))
+        self.assertEqual(first, send(4, "/agree", 202))
+        probe = send(5, "Free at the office pantry")
+        self.assertIn("available at work", probe)
+        server.initialize(self.path, seed=False)
+        self.assertEqual(probe, send(5, "Free at the office pantry"))
+        self.assertEqual(probe, send(6, "/resume"))
+        self.assertIn("stopped", send(7, "/stop", 202))
+        self.assertEqual([len(p["transcript"]) for p in self.view(sid)["sessions"]], [3, 1])
+        for uid, answer in enumerate(["I chose an apple when they ran out.", "Three times last week.",
+                                      "My employer covered it.", "A banana."], 8):
+            reply = send(uid, answer)
+        self.assertIn("complete", reply)
+        self.assertEqual(send(uid, answer), reply)
+        sessions = self.view(sid)["sessions"]
+        self.assertEqual([p["status"] for p in sessions], ["usable", "withdrawn"])
+        self.assertNotIn("telegramKey", sessions[0])
+        self.assertEqual(self.view(sid)["stats"]["live"]["usable"], 1)
+
+    def test_telegram_plain_consent_and_generated_probe(self):
+        sid = self.create("live")
+        with patch.dict(os.environ, TELEGRAM_BOT_TOKEN="fixture"):
+            bot = server.telegram_bot.Bot(self.path, server.interview_turn, server.telegram_study)
+        bot.message("chat", 1, "/start " + sid)
+        bot.message("chat", 2, "No")
+        self.assertFalse(self.view(sid)["sessions"])
+        bot.message("chat", 3, "/start " + sid)
+        bot.message("chat", 4, "Yes")
+        question = "What made you choose that shop?"
+        with patch("providers.codex", return_value={"text": question}) as model:
+            reply = bot.message("chat", 5, "I went to the shop downstairs.")
+            self.assertIn(question, reply)
+            self.assertEqual(reply, bot.message("chat", 5, "I went to the shop downstairs."))
+            self.assertNotIn(question, bot.message("chat", 6, "It was close."))
+            model.assert_called_once()
+
+    def test_telegram_study_rules(self):
+        sid = self.create("sim")
+        with self.assertRaises(ValueError):
+            server.telegram_study(sid)
+        sid = self.create("live")
+        payload = dict(channel="telegram", session_id="abc", update_id=1, invite_code=sid)
+        with self.assertRaisesRegex(ValueError, "Consent"):
+            server.interview_turn(payload)
+        server.interview_turn(dict(payload, consent=True))
+        self.act("pause", sid)
+        with self.assertRaises(ValueError):
+            server.interview_turn(dict(payload, response="test", update_id=2))
+        self.assertTrue(server.interview_turn(dict(payload, action="stop", update_id=3))["stopped"])
+
     def test_http_state_and_validation(self):
         try:
             httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -319,3 +391,15 @@ class TestIntegration(unittest.TestCase):
         self.assertEqual(data["state"], request()[1])
         self.assertFalse(data["state"]["codex"])
         self.assertEqual(data["state"]["studies"][0]["id"], data["id"])
+        sid = data["id"]
+        self.act("launch", sid, mode="live")
+        body = dict(channel="telegram", invite_code=sid, session_id="chat", consent=True, update_id=21)
+        for update in [body, dict(body, update_id=22, response="The office pantry was empty.")]:
+            conn.request("POST", "/api/interview/respond", json.dumps(update),
+                         {"Content-Type": "application/json"})
+            res = conn.getresponse()
+            self.assertEqual(res.status, 200)
+            answer = json.loads(res.read())
+            self.assertTrue(answer["next_question"])
+            self.assertNotIn("state", answer)
+        self.assertIn("available at work", answer["next_question"])
